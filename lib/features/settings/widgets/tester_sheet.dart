@@ -4,7 +4,7 @@ import 'package:fluship/shared/extensions/widget_extensions.dart';
 import 'package:fluship/shared/widgets/app_toggle_chip.dart';
 import 'package:fluship/shared/widgets/app_text_field.dart';
 import 'package:fluship/shared/widgets/app_button.dart';
-import 'package:fluship/shared/widgets/app_text.dart';
+import 'package:fluship/shared/widgets/app_sheet.dart';
 import 'package:fluship/core/validator_builder.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -19,19 +19,13 @@ class const TesterSheet({
     required List<String> knownGroups,
     DistributionEmail? initial,
   }) {
-    return showModalBottomSheet<DistributionEmail>(
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      useRootNavigator: true,
-      context: context,
-      builder: (ctx) {
-        final bottom = MediaQuery.viewInsetsOf(ctx).bottom;
-
-        return ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480),
-          child: TesterSheet(knownGroups: knownGroups, initial: initial),
-        ).padOnly(b: bottom).align(align: .bottomCenter);
-      },
+    return AppSheet.show<DistributionEmail>(
+      subtitle:
+          'Testers get shared builds by email. Groups let a release pick a '
+          'whole team at once.',
+      builder: (_) => TesterSheet(knownGroups: knownGroups, initial: initial),
+      title: initial == null ? 'Add tester' : 'Edit tester',
+      context,
     );
   }
 
@@ -96,103 +90,71 @@ class _TesterSheetState extends State<TesterSheet> {
     final ft = context.flushipTheme;
     final editing = widget.initial != null;
 
-    return Material(
-      color: ft.colors.cardBg,
-      shape: RoundedRectangleBorder(
-        borderRadius: .all(.circular(ft.radius.card)),
-        side: BorderSide(color: ft.colors.cardBorder),
-      ),
+    return SingleChildScrollView(
       child: Form(
         key: _formKey,
-        child:
-            Column(
-              mainAxisSize: .min,
-              crossAxisAlignment: .stretch,
-              spacing: ft.spacing.md,
-              children: [
-                Container(
-                  decoration: BoxDecoration(
-                    borderRadius: .circular(99),
-                    color: ft.colors.cardBorder,
-                  ),
-                  height: 4,
-                  width: 40,
-                ).center(),
-                Column(
-                  crossAxisAlignment: .start,
-                  spacing: 6,
-                  children: [
-                    AppText.title(editing ? 'Edit tester' : 'Add tester'),
-                    const AppText.label(
-                      'Testers get shared builds by email. Groups let a release '
-                      'pick a whole team at once.',
-                    ),
-                  ],
-                ),
-                AppTextField.label(
-                  autovalidateMode: .onUserInteraction,
-                  validator: _nameValidator,
-                  hint: 'Alice Johnson',
-                  controller: _name,
-                  label: 'Name',
-                ),
-                AppTextField.label(
-                  autovalidateMode: .onUserInteraction,
-                  validator: _emailValidator,
-                  keyboardType: .emailAddress,
-                  hint: 'alice@example.com',
-                  controller: _email,
-                  label: 'Email',
-                ),
-                if (_known.isNotEmpty)
-                  Wrap(
-                    runSpacing: 6,
-                    spacing: 6,
-                    children: [
-                      for (final group in _known)
-                        AppToggleChip(
-                          onChanged: (on) => setState(
-                            () =>
-                                on ? _groups.add(group) : _groups.remove(group),
-                          ),
-                          selected: _groups.contains(group),
-                          label: group,
-                        ),
-                    ],
-                  ),
-                AppTextField.label(
-                  label: 'Groups',
-                  suffixIcon: IconButton(
-                    onPressed: () => _addGroup(_newGroup.text),
-                    icon: const Icon(Icons.add_rounded),
-                    tooltip: 'Add group',
-                  ),
-                  hint: 'New group, such as QA or Client',
-                  textInputAction: .done,
-                  onSubmitted: _addGroup,
-                  controller: _newGroup,
-                ),
-                Row(
-                  spacing: ft.spacing.sm,
-                  children: [
-                    AppButton.ghost(
-                      onPressed: () => Navigator.of(context).pop(),
-                      label: 'Cancel',
-                    ).expanded(),
-                    AppButton.primary(
-                      label: editing ? 'Save' : 'Add tester',
-                      onPressed: _submit,
-                    ).expanded(),
-                  ],
-                ),
-              ],
-            ).padOnly(
-              l: ft.spacing.lg,
-              t: ft.spacing.md,
-              r: ft.spacing.lg,
-              b: ft.spacing.lg,
+        child: Column(
+          crossAxisAlignment: .stretch,
+          spacing: ft.spacing.md,
+          children: [
+            AppTextField.label(
+              autovalidateMode: .onUserInteraction,
+              validator: _nameValidator,
+              hint: 'Alice Johnson',
+              controller: _name,
+              label: 'Name',
             ),
+            AppTextField.label(
+              autovalidateMode: .onUserInteraction,
+              validator: _emailValidator,
+              keyboardType: .emailAddress,
+              hint: 'alice@example.com',
+              controller: _email,
+              label: 'Email',
+            ),
+            if (_known.isNotEmpty)
+              Wrap(
+                runSpacing: 6,
+                spacing: 6,
+                children: [
+                  for (final group in _known)
+                    AppToggleChip(
+                      onChanged: (on) => setState(
+                        () => on ? _groups.add(group) : _groups.remove(group),
+                      ),
+                      selected: _groups.contains(group),
+                      label: group,
+                    ),
+                ],
+              ),
+            AppTextField.label(
+              suffixIcon: IconButton(
+                onPressed: () => _addGroup(_newGroup.text),
+                icon: const Icon(Icons.add_rounded),
+                tooltip: 'Add group',
+              ),
+              hint: 'New group, such as QA or Client',
+              textInputAction: .done,
+              onSubmitted: _addGroup,
+              controller: _newGroup,
+              label: 'Groups',
+            ),
+            Row(
+              spacing: ft.spacing.sm,
+              children: [
+                AppButton.ghost(
+                  onPressed: () => Navigator.of(context).pop(),
+                  label: 'Cancel',
+                ).expanded(),
+                AppButton.primary(
+                  label: editing ? 'Save' : 'Add tester',
+                  onPressed: _submit,
+                ).expanded(),
+              ],
+            ),
+          ],
+        ),
       ),
-    ).padAll(ft.spacing.sm);
+    );
   }
 }

@@ -20,7 +20,7 @@ class const AppTheme({
 
   Map<int, Color> get headingColors => {
     2: palette.section,
-    1: palette.accent,
+    1: palette.text,
     3: palette.accent,
   };
 }

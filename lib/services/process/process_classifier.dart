@@ -88,6 +88,7 @@ class const ProcessClassifier() {
     return ProcessRow(
       displayName: ProcessCommandLabel.displayName(row.command),
       sessionLabel: sessionLabel,
+      memoryKb: row.memoryKb,
       command: row.command,
       ppid: row.ppid,
       pid: row.pid,
@@ -143,8 +144,8 @@ class const ProcessClassifier() {
   }
 
   static String _sessionLabel(String? sessionId) {
-    if (sessionId == null) return 'Console';
-    if (sessionId.startsWith('_pipeline_')) return 'Pipeline';
-    return 'Console';
+    if (sessionId == null) return 'Terminal';
+    if (sessionId.startsWith('_pipeline_')) return 'Release';
+    return 'Terminal';
   }
 }

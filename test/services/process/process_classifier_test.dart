@@ -24,7 +24,7 @@ void main() {
 
       expect(rows, hasLength(1));
       expect(rows.single.kind, ProcessKind.active);
-      expect(rows.single.sessionLabel, 'Pipeline');
+      expect(rows.single.sessionLabel, 'Release');
       expect(rows.single.displayName, 'flutter build');
       expect(rows.single.pid, 200);
       expect(rows.single.depth, 1);

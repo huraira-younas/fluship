@@ -29,7 +29,6 @@ class const ReleaseSummary({
   Widget build(BuildContext context) {
     final ft = context.flushipTheme;
     final colors = ft.colors;
-    final appName = state.appInfo.appName ?? state.activeProject ?? 'Your app';
 
     String join(Iterable<String> labels) =>
         labels.isEmpty ? 'Nothing' : labels.join(', ');
@@ -41,19 +40,38 @@ class const ReleaseSummary({
         children: [
           Column(
             crossAxisAlignment: .start,
-            spacing: 2,
+            spacing: 4,
             children: [
               AppText(
                 'Release summary',
                 color: colors.textDim,
-                variant: .custom,
                 size: .caption,
                 weight: .w600,
               ),
-              AppText.title(appName, weight: .w700),
-              AppText.code('${state.version} (${state.buildNumber})'),
+              Text.rich(
+                TextSpan(
+                  text: 'v${state.version} ',
+                  children: [
+                    TextSpan(
+                      text: '(${state.buildNumber})',
+                      style: TextStyle(
+                        fontWeight: .w500,
+                        color: colors.textDim,
+                      ),
+                    ),
+                  ],
+                ),
+                style: TextStyle(
+                  letterSpacing: -0.5,
+                  fontWeight: .w700,
+                  color: colors.text,
+                  fontSize: 24,
+                ),
+              ),
+              AppText(state.gitBranch, variant: .code, size: .caption),
             ],
           ),
+          Divider(height: 1, color: colors.cardBorder),
           _Row(
             value: join(plan.builds.map((build) => build.label)),
             label: 'Builds',
@@ -74,8 +92,7 @@ class const ReleaseSummary({
             ),
             label: 'Tells',
           ),
-          _Row(label: 'Branch', value: state.gitBranch),
-          _Row(label: 'Steps', value: '${plan.steps.length}'),
+          _Row(label: 'Takes', value: '${plan.steps.length} steps'),
           for (final issue in plan.issues) _Issue(issue: issue),
           if (showStart) ReleaseStartButton(plan: plan),
         ],

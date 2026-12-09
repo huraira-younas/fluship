@@ -1,8 +1,6 @@
 import 'package:fluship/features/console/utils/console_line_classifier.dart';
-import 'package:fluship/core/app_theme/fluship_theme_extension.dart';
+import 'package:fluship/core/app_theme/terminal_colors.dart';
 import 'package:fluship/features/console/models/console_line.dart';
-import 'package:fluship/shared/extensions/widget_extensions.dart';
-import 'package:fluship/shared/widgets/app_button.dart';
 import 'package:fluship/shared/widgets/app_text.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:equatable/equatable.dart';
@@ -44,14 +42,15 @@ class const ConsoleOutputSnapshot({
   ];
 }
 
-/// Live, selectable output of one console session.
+/// Live, selectable output of one console session, on a dark surface.
 ///
 /// Follows new lines while the view sits at the bottom. With [sessionId]
 /// null it shows whichever session is active.
 class const ConsoleOutput({
-  final List<Widget> actions = const [],
-  final BorderRadiusGeometry? radius,
-  final String title = 'Output',
+  final EdgeInsetsGeometry padding = const .symmetric(
+    horizontal: 16,
+    vertical: 12,
+  ),
   final String? sessionId,
   super.key,
 }) extends StatelessWidget {
@@ -61,14 +60,9 @@ class const ConsoleOutput({
       selector: (state) => ConsoleOutputSnapshot.of(state, sessionId),
       builder: (context, snapshot) {
         return _ConsoleOutputView(
-          onClear: () => context.read<ConsoleBloc>().add(
-            ClearConsole(sessionId: snapshot.sessionId),
-          ),
           sessionId: snapshot.sessionId,
           lines: snapshot.lines,
-          actions: actions,
-          radius: radius,
-          title: title,
+          padding: padding,
         );
       },
     );
@@ -76,12 +70,9 @@ class const ConsoleOutput({
 }
 
 class const _ConsoleOutputView({
-  required final List<Widget> actions,
-  required final BorderRadiusGeometry? radius,
+  required final EdgeInsetsGeometry padding,
   required final List<ConsoleLine> lines,
-  required final VoidCallback onClear,
   required final String? sessionId,
-  required final String title,
 }) extends StatefulWidget {
   @override
   State<_ConsoleOutputView> createState() => _ConsoleOutputViewState();
@@ -125,8 +116,7 @@ class _ConsoleOutputViewState extends State<_ConsoleOutputView> {
 
   void _onUserScroll() {
     if (!_controller.hasClients) return;
-    final position = _controller.position;
-    _stickToBottom = position.pixels <= _stickThreshold;
+    _stickToBottom = _controller.position.pixels <= _stickThreshold;
   }
 
   void _scheduleScrollToBottom({bool force = false}) {
@@ -158,73 +148,31 @@ class _ConsoleOutputViewState extends State<_ConsoleOutputView> {
 
   @override
   Widget build(BuildContext context) {
-    final ft = context.flushipTheme;
     final lines = widget.lines;
-    final colors = ft.colors;
 
-    return Container(
-      clipBehavior: .hardEdge,
-      height: .infinity,
-      width: .infinity,
-      decoration: BoxDecoration(
-        border: .all(color: colors.consoleBorder),
-        borderRadius:
-            widget.radius ??
-            .only(
-              bottomLeft: .circular(ft.radius.btn),
-              bottomRight: .circular(ft.radius.btn),
-            ),
-        color: colors.consoleInner,
-      ),
-      padding: .all(ft.spacing.md),
-      child: Column(
-        crossAxisAlignment: .stretch,
-        children: [
-          Row(
-            spacing: ft.spacing.sm,
-            children: [
-              AppText(
-                color: colors.text,
-                variant: .custom,
-                weight: .w600,
-                widget.title,
-              ).expanded(),
-              ...widget.actions,
-              AppButton.ghost(
-                onPressed: lines.isEmpty ? null : widget.onClear,
-                label: 'Clear',
-                size: .sm,
-              ),
-            ],
-          ),
-          SizedBox(height: ft.spacing.sm),
-          NotificationListener<UserScrollNotification>(
-            onNotification: (_) {
-              _onUserScroll();
-              return false;
-            },
-            child: SelectionArea(
-              child: ListView.builder(
-                controller: _controller,
-                addAutomaticKeepAlives: false,
-                physics: const ClampingScrollPhysics(),
-                reverse: true,
-                itemCount: lines.length,
-                itemBuilder: (context, index) {
-                  final dataIndex = lines.length - 1 - index;
-                  final line = lines[dataIndex];
-                  final isTail = index == 0;
-                  return ConsoleLineText(
-                    key: isTail
-                        ? const ValueKey('console-tail')
-                        : ValueKey(dataIndex),
-                    line: line,
-                  );
-                },
-              ),
-            ),
-          ).expanded(),
-        ],
+    return NotificationListener<UserScrollNotification>(
+      onNotification: (_) {
+        _onUserScroll();
+        return false;
+      },
+      child: SelectionArea(
+        child: ListView.builder(
+          physics: const ClampingScrollPhysics(),
+          addAutomaticKeepAlives: false,
+          controller: _controller,
+          padding: widget.padding,
+          itemCount: lines.length,
+          reverse: true,
+          itemBuilder: (context, index) {
+            final dataIndex = lines.length - 1 - index;
+            return ConsoleLineText(
+              key: index == 0
+                  ? const ValueKey('console-tail')
+                  : ValueKey(dataIndex),
+              line: lines[dataIndex],
+            );
+          },
+        ),
       ),
     );
   }
@@ -235,24 +183,23 @@ class const ConsoleLineText({required final ConsoleLine line, super.key})
     extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final colors = context.flushipTheme.colors;
-
-    return AppText.custom(
-      color: switch (line.displayKind) {
-        .success => colors.success,
-        .progress => colors.accent,
-        .error => colors.danger,
-        .warn => colors.warn,
-        .info => colors.text,
-      },
+    return Text(
+      line.text.isEmpty ? ' ' : line.text,
+      style: TerminalColors.mono.copyWith(
+        color: switch (line.displayKind) {
+          .success => TerminalColors.ok,
+          .progress => TerminalColors.cmd,
+          .error => TerminalColors.err,
+          .warn => TerminalColors.warn,
+          .info => TerminalColors.info,
+        },
+      ),
       softWrap: true,
-      size: .body,
-      line.text,
     );
   }
 }
 
-/// Read-only lines, such as a saved log, in the console style.
+/// Read-only lines, such as a saved log, in the terminal style.
 class const ConsoleLinesView({
   required final List<ConsoleLine> lines,
   final double maxHeight = 320,
@@ -260,21 +207,17 @@ class const ConsoleLinesView({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final ft = context.flushipTheme;
-
     return Container(
       constraints: BoxConstraints(maxHeight: maxHeight),
-      padding: .all(ft.spacing.sm),
+      padding: const .symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        border: .all(color: ft.colors.consoleBorder),
-        borderRadius: .circular(ft.radius.input),
-        color: ft.colors.consoleInner,
+        borderRadius: .circular(8),
+        color: TerminalColors.bg,
       ),
       child: lines.isEmpty
-          ? AppText(
+          ? const AppText(
               'No output was saved for this step.',
-              color: ft.colors.textDim,
-              variant: .custom,
+              color: TerminalColors.dim,
               size: .caption,
             )
           : SelectionArea(

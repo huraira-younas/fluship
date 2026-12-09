@@ -4,7 +4,7 @@ import 'package:fluship/shared/app_layout/navigator_cubit.dart';
 import 'package:fluship/features/config/bloc/config_bloc.dart';
 import 'package:fluship/shared/widgets/app_cta_button.dart';
 import 'package:fluship/shared/widgets/app_tabs.dart';
-import 'package:fluship/shared/widgets/app_text.dart';
+import 'package:fluship/shared/widgets/app_page.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -26,25 +26,20 @@ class const SettingsScreen({super.key}) extends StatelessWidget {
     final spacing = context.flushipTheme.spacing;
     final needsProject = !hasProject && tab != .project && tab != .appearance;
 
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: _maxWidth),
+    return AppPage(
+      subtitle: 'Projects, store connections and how Fluship looks.',
+      maxWidth: _maxWidth,
+      title: 'Settings',
+      scroll: true,
       child: Column(
         crossAxisAlignment: .stretch,
-        spacing: spacing.md,
+        spacing: 16,
         children: [
-          const Column(
-            crossAxisAlignment: .start,
-            spacing: 2,
-            children: [
-              AppText.headline('Settings'),
-              AppText.caption('Changes save as you make them.'),
-            ],
-          ),
           AppTabs<SettingsTab>(
             onChange: context.read<SettingsTabCubit>().select,
             labels: SettingsTab.values,
             label: tab,
-          ),
+          ).padOnly(b: 4),
           if (needsProject)
             AppCtaButton(
               onTap: () => context.read<SettingsTabCubit>().select(.project),
@@ -63,10 +58,10 @@ class const SettingsScreen({super.key}) extends StatelessWidget {
               .integrations => const [IntegrationsSection()],
               .testers => const [TestersSection()],
               .signing => const [SigningSection()],
-              .appearance => [ThemeSelector(spacing: spacing.md)],
+              .appearance => const [ThemeSelector()],
             },
         ],
       ),
-    ).align(align: .topCenter);
+    );
   }
 }

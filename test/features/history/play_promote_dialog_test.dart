@@ -5,7 +5,8 @@ import 'package:fluship/features/history/widgets/play_promote_dialog.dart';
 import 'package:fluship/services/distribution/play_store/play_edit.dart';
 import 'package:fluship/core/app_theme/mappers/app_theme_data_mapper.dart';
 import 'package:fluship/shared/models/history/run_record.dart';
-import 'package:fluship/core/app_theme/presets/one_dark.dart';
+import 'package:fluship/core/app_theme/presets/accent_preset.dart';
+import 'package:fluship/core/app_theme/models/app_themes.dart';
 import 'package:fluship/features/config/bloc/config_bloc.dart';
 import 'package:fluship/core/shared_prefs/shared_prefs.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -63,7 +64,8 @@ void main() {
       BlocProvider.value(
         value: config,
         child: MaterialApp(
-          theme: const OneDarkPreset().darkTheme.toThemeData(brightness: .dark),
+          theme: const AccentPreset(AppThemes.defaultTheme).darkTheme
+              .toThemeData(brightness: .dark),
           home: Builder(
             builder: (context) => TextButton(
               onPressed: () => PlayPromoteDialog.show(context, run),

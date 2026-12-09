@@ -1,5 +1,6 @@
 import 'package:fluship/core/app_theme/mappers/app_theme_data_mapper.dart';
-import 'package:fluship/core/app_theme/presets/one_dark.dart';
+import 'package:fluship/core/app_theme/presets/accent_preset.dart';
+import 'package:fluship/core/app_theme/models/app_themes.dart';
 import 'package:fluship/features/settings/widgets/project_profile_tile.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,11 +11,12 @@ void main() {
   ) async {
     await tester.pumpWidget(
       MaterialApp(
-        theme: const OneDarkPreset().lightTheme.toThemeData(brightness: .light),
+        theme: const AccentPreset(AppThemes.defaultTheme).lightTheme
+            .toThemeData(brightness: .light),
         home: const Scaffold(
           body: ProjectProfileTile(
-            projectPath: '/projects/reelstay',
-            projectName: 'reelstay',
+            detail: 'com.example.reelstay',
+            title: 'ReelStay',
             selected: true,
           ),
         ),
@@ -24,7 +26,8 @@ void main() {
     await tester.pump();
 
     expect(find.byType(Material), findsWidgets);
-    expect(find.text('reelstay'), findsOneWidget);
+    expect(find.text('ReelStay'), findsOneWidget);
+    expect(find.text('com.example.reelstay'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

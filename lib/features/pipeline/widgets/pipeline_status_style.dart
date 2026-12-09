@@ -21,11 +21,19 @@ extension PipelineRunStatusStyle on PipelineRunStatus {
     .idle => Icons.info_outline,
   };
 
+  String get label => switch (this) {
+    .completed => 'Released',
+    .cancelled => 'Cancelled',
+    .running => 'Running',
+    .failed => 'Failed',
+    .idle => 'Ready',
+  };
+
   String get defaultSummary => switch (this) {
-    .completed => 'Pipeline completed.',
-    .cancelled => 'Pipeline cancelled.',
-    .running => 'Running pipeline…',
-    .failed => 'Pipeline failed.',
+    .completed => 'Release finished.',
+    .cancelled => 'Release cancelled.',
+    .running => 'Releasing…',
+    .failed => 'Release failed.',
     .idle => '',
   };
 }
@@ -59,6 +67,11 @@ extension PipelineStateProgress on PipelineState {
     if (index == null || index < 0 || index >= steps.length) return null;
     return steps[index];
   }
+
+  /// Where a resumed run starts: the first step that failed or was cut short.
+  PipelineStepView? get resumeStep => steps
+      .where((step) => step.status == .failed || step.status == .cancelled)
+      .firstOrNull;
 
   /// Share of steps that have finished, from 0 to 1.
   double get progress {

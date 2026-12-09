@@ -21,6 +21,11 @@ import '../widgets/release_tile.dart';
 
 class const ReleaseShipSection({required final ConfigState state, super.key})
     extends StatelessWidget {
+  /// A store stays off, and cannot be switched on, while the file it uploads
+  /// is not being built.
+  bool _buildOff(ReleaseChannel channel) =>
+      !(channel.needs?.isOn(state) ?? true);
+
   @override
   Widget build(BuildContext context) {
     final ft = context.flushipTheme;
@@ -48,9 +53,15 @@ class const ReleaseShipSection({required final ConfigState state, super.key})
             for (final channel in ReleaseChannel.stores)
               if (channel.isAvailable)
                 ReleaseTile(
-                  onChanged: (on) => toggle(channel, on),
-                  subtitle: channel.description,
-                  value: channel.isOn(dist),
+                  onChanged: _buildOff(channel)
+                      ? null
+                      : (on) => toggle(channel, on),
+                  subtitle: switch (channel.needs) {
+                    final build? when _buildOff(channel) =>
+                      'Turn on the ${build.label} build first.',
+                    _ => channel.description,
+                  },
+                  value: channel.isOn(dist) && !_buildOff(channel),
                   action: connect(channel),
                   title: channel.label,
                   badge: channel.abbr,

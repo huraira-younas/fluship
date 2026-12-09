@@ -25,7 +25,7 @@ class const ProcessEnumerator() {
   }
 
   Future<ProcessResult> _listUnix() {
-    return Process.run('ps', ['-axo', 'pid=,ppid=,command=']);
+    return Process.run('ps', ['-axo', 'pid=,ppid=,rss=,command=']);
   }
 
   Future<ProcessResult> _listWindows() {
@@ -33,11 +33,15 @@ class const ProcessEnumerator() {
       '-NoProfile',
       '-Command',
       'Get-CimInstance Win32_Process | '
-          'Select-Object ProcessId, ParentProcessId, CommandLine | '
+          'Select-Object ProcessId, ParentProcessId, WorkingSetSize, CommandLine | '
           'ConvertTo-Csv -NoTypeInformation',
     ]);
   }
 
+  static final _unixWithMemory = RegExp(r'^(\d+)\s+(\d+)\s+(\d+)\s+(.*)$');
+  static final _unix = RegExp(r'^(\d+)\s+(\d+)\s+(.*)$');
+
+  /// Parses `ps` rows of `pid ppid [rss] command`.
   static List<RawProcessRow> parseUnixOutput(String output) {
     final rows = <RawProcessRow>[];
 
@@ -45,15 +49,23 @@ class const ProcessEnumerator() {
       final trimmed = line.trim();
       if (trimmed.isEmpty) continue;
 
-      final match = RegExp(r'^(\d+)\s+(\d+)\s+(.*)$').firstMatch(trimmed);
+      final withMemory = _unixWithMemory.firstMatch(trimmed);
+      final match = withMemory ?? _unix.firstMatch(trimmed);
       if (match == null) continue;
 
       final pid = int.tryParse(match.group(1)!);
       final ppid = int.tryParse(match.group(2)!);
-      final command = match.group(3)?.trim() ?? '';
+      final command = match.group(match.groupCount)?.trim() ?? '';
       if (pid == null || ppid == null || command.isEmpty) continue;
 
-      rows.add(RawProcessRow(command: command, ppid: ppid, pid: pid));
+      rows.add(
+        RawProcessRow(
+          memoryKb: withMemory == null ? null : int.tryParse(match.group(3)!),
+          command: command,
+          ppid: ppid,
+          pid: pid,
+        ),
+      );
     }
 
     return rows;
@@ -66,6 +78,7 @@ class const ProcessEnumerator() {
 
     final h = lines.first.trim().toLowerCase();
     final isPS = h.startsWith('"processid"') || h.startsWith('processid,');
+    final hasMemory = h.contains('workingsetsize');
 
     for (var i = 1; i < lines.length; i++) {
       final trimmed = lines[i].trim();
@@ -74,14 +87,19 @@ class const ProcessEnumerator() {
       final String command;
       final int? ppid;
       final int? pid;
+      int? memoryKb;
 
       if (isPS) {
         final fields = _parseCsvFields(trimmed);
-        if (fields.length < 3) continue;
+        if (fields.length < (hasMemory ? 4 : 3)) continue;
 
         pid = int.tryParse(fields[0].trim());
         ppid = int.tryParse(fields[1].trim());
-        command = fields[2].trim();
+        if (hasMemory) {
+          final bytes = int.tryParse(fields[2].trim());
+          memoryKb = bytes == null ? null : bytes ~/ 1024;
+        }
+        command = fields[hasMemory ? 3 : 2].trim();
       } else {
         final parts = trimmed.split(',');
         if (parts.length < 4) continue;
@@ -93,7 +111,14 @@ class const ProcessEnumerator() {
 
       if (pid == null || ppid == null || command.isEmpty) continue;
 
-      rows.add(RawProcessRow(command: command, ppid: ppid, pid: pid));
+      rows.add(
+        RawProcessRow(
+          memoryKb: memoryKb,
+          command: command,
+          ppid: ppid,
+          pid: pid,
+        ),
+      );
     }
 
     return rows;

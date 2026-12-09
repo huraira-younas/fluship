@@ -76,11 +76,8 @@ void main() {
 
       await tester.tap(find.text('Integrations').last);
       await settle(tester);
-      expect(
-        find.text('0 of 6 connected. Changes save as you type.'),
-        findsOneWidget,
-      );
-      await tester.tap(find.text('Set up').first);
+      expect(find.text('Not set up'), findsNWidgets(6));
+      await tester.tap(find.text('Connect').first);
       await settle(tester);
       expect(find.text('Google Play Console'), findsOneWidget);
       await tester.tap(find.text('Done'));
@@ -97,7 +94,8 @@ void main() {
 
       await tester.tap(find.text('Appearance'));
       await settle(tester);
-      expect(find.text('Theme'), findsOneWidget);
+      expect(find.text('Accent'), findsOneWidget);
+      expect(find.text('Indigo'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }

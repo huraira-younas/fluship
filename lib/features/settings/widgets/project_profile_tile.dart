@@ -1,15 +1,15 @@
 import 'package:fluship/core/app_theme/fluship_theme_extension.dart';
 import 'package:fluship/shared/extensions/widget_extensions.dart';
+import 'package:fluship/shared/widgets/project_icon.dart';
 import 'package:fluship/shared/widgets/app_text.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'dart:io' show File;
-
+/// A saved project: its icon, app name, and package ID or folder.
 class const ProjectProfileTile({
-  required final String projectName,
+  required final String title,
   final bool selected = false,
   final String? appIconPath,
-  final String? projectPath,
+  final String? detail,
   final Widget? trailing,
   final VoidCallback? onTap,
   super.key,
@@ -17,7 +17,7 @@ class const ProjectProfileTile({
   @override
   Widget build(BuildContext context) {
     final ft = context.flushipTheme;
-    final path = projectPath;
+    final detail = this.detail;
     final shape = RoundedRectangleBorder(
       borderRadius: .circular(ft.radius.input),
       side: BorderSide(
@@ -33,55 +33,19 @@ class const ProjectProfileTile({
       shape: shape,
       child: ListTile(
         shape: shape,
-        leading: _ProjectLogo(
-          appIconPath: appIconPath,
-          projectName: projectName,
-        ),
-        title: AppText.subtitle(projectName, weight: .w600),
-        subtitle: path == null
+        leading: ProjectIcon(iconPath: appIconPath, name: title).padAll(4),
+        title: AppText.subtitle(title, weight: .w600),
+        subtitle: detail == null || detail.isEmpty
             ? null
             : AppText.label(
                 overflow: .ellipsis,
                 selectable: true,
                 maxLines: 1,
-                path,
+                detail,
               ).padOnly(t: 7),
         trailing: trailing,
         onTap: onTap,
       ),
-    );
-  }
-}
-
-class const _ProjectLogo({
-  required final String? appIconPath,
-  required final String projectName,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final ft = context.flushipTheme;
-    final fallback = ColoredBox(
-      color: ft.colors.accent.withValues(alpha: 0.14),
-      child: AppText.accent(
-        projectName.isEmpty ? '?' : projectName[0].toUpperCase(),
-        size: .subtitle,
-        weight: .w700,
-      ).center(),
-    );
-    final iconPath = appIconPath;
-
-    return SizedBox.square(
-      dimension: 50,
-      child: ClipRRect(
-        borderRadius: .circular(ft.radius.input),
-        child: iconPath == null
-            ? fallback
-            : Image.file(
-                File(iconPath),
-                errorBuilder: (_, _, _) => fallback,
-                fit: .cover,
-              ),
-      ).padAll(4),
     );
   }
 }

@@ -1,5 +1,9 @@
-import 'package:fluship/features/settings/widgets/project_switcher_sheet.dart';
-import 'package:fluship/features/settings/widgets/project_profile_tile.dart';
+import 'package:fluship/shared/extensions/widget_extensions.dart';
+import 'package:fluship/shared/widgets/app_status_pill.dart';
+import 'package:fluship/shared/widgets/project_icon.dart';
+import 'package:fluship/shared/widgets/app_panel.dart';
+import 'package:fluship/shared/models/app_info.dart';
+import 'package:fluship/shared/widgets/app_text.dart';
 import 'package:fluship/features/settings/views/add_project_screen.dart';
 import 'package:fluship/core/app_theme/fluship_theme_extension.dart';
 import 'package:fluship/features/config/bloc/config_bloc.dart';
@@ -7,7 +11,6 @@ import 'package:fluship/shared/widgets/app_confirm_dialog.dart';
 import 'package:fluship/shared/widgets/app_cta_button.dart';
 import 'package:fluship/shared/widgets/app_button.dart';
 import 'package:fluship/shared/widgets/app_toast.dart';
-import 'package:fluship/shared/widgets/app_card.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -46,63 +49,108 @@ class const ProfileCard({super.key}) extends StatelessWidget {
   Widget build(BuildContext context) {
     return BlocBuilder<ConfigBloc, ConfigState>(
       builder: (context, state) {
+        final colors = context.flushipTheme.colors;
         final activeProject = state.activeProject;
-        if (activeProject == null) {
-          return AppCard(
-            description:
-                'Connect a Flutter project to save its pipeline settings.',
-            spacing: 12,
-            title: 'Project',
+
+        return AppPanel(
+          padding: .zero,
+          child: Column(
+            crossAxisAlignment: .stretch,
             children: [
-              const SizedBox(height: 12),
-              AppCtaButton(
-                text: 'Choose a Flutter project to save its pipeline settings.',
-                onTap: () => _addProfile(context, state),
-                title: 'No project selected',
-                btnText: 'Choose project',
-                icon: Icons.add_rounded,
-                iconSize: 60,
-              ),
-              const SizedBox(height: 12),
-            ],
-          );
-        }
-
-        final path = state.appInfo.flutterProjectPath ?? 'Not selected';
-
-        return AppCard(
-          description: 'Project-specific pipeline settings.',
-          title: 'Project',
-          spacing: 12,
-          children: [
-            ProjectProfileTile(
-              appIconPath: state.appInfo.appIconPath,
-              projectName: activeProject,
-              projectPath: path,
-              trailing: _ProjectSwitcher(loading: state.loading),
-            ),
-            Row(
-              mainAxisAlignment: .end,
-              spacing: 12,
-              children: [
-                AppButton.icon(
-                  onPressed: state.loading
-                      ? null
-                      : () => _deleteProfile(context, activeProject),
-                  leading: const Icon(
-                    Icons.delete_outline_rounded,
-                    color: Colors.red,
+              Wrap(
+                crossAxisAlignment: .center,
+                alignment: .spaceBetween,
+                runSpacing: 12,
+                spacing: 12,
+                children: [
+                  Column(
+                    crossAxisAlignment: .start,
+                    mainAxisSize: .min,
+                    spacing: 3,
+                    children: [
+                      const AppText('Projects', size: .subtitle, weight: .w600),
+                      AppText(
+                        'Each Flutter project keeps its own release settings.',
+                        color: colors.textDim,
+                        size: .caption,
+                      ),
+                    ],
                   ),
-                  tooltip: 'Delete project',
-                  variant: .secondary,
-                ),
-                AppButton.primary(
-                  onPressed: () => _addProfile(context, state),
-                  leading: const Icon(Icons.add_rounded),
-                  label: 'New project',
-                ),
-              ],
-            ),
+                  AppButton.primary(
+                    onPressed: state.loading
+                        ? null
+                        : () => _addProfile(context, state),
+                    label: 'Add project',
+                  ),
+                ],
+              ).padSym(h: 20, v: 16),
+              if (activeProject == null)
+                AppCtaButton(
+                  text:
+                      'Choose a Flutter project to save its release settings.',
+                  onTap: () => _addProfile(context, state),
+                  title: 'No project yet',
+                  btnText: 'Choose project',
+                  icon: Icons.add_rounded,
+                  iconSize: 56,
+                ).padOnly(b: 24),
+              _ProjectList(
+                onDelete: (name) => _deleteProfile(context, name),
+                state: state,
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Every saved project, with app names and icons read from each folder.
+class const _ProjectList({
+  required final ValueChanged<String> onDelete,
+  required final ConfigState state,
+}) extends StatefulWidget {
+  @override
+  State<_ProjectList> createState() => _ProjectListState();
+}
+
+class _ProjectListState extends State<_ProjectList> {
+  late Future<Map<String, AppInfoModel>> _info = _resolve();
+
+  Future<Map<String, AppInfoModel>> _resolve() =>
+      context.read<ConfigBloc>().resolveProjectAppInfo();
+
+  @override
+  void didUpdateWidget(covariant _ProjectList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final before = oldWidget.state;
+    final after = widget.state;
+    if (before.projectNames != after.projectNames ||
+        before.appInfo != after.appInfo) {
+      _info = _resolve();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = widget.state;
+
+    return FutureBuilder(
+      future: _info,
+      builder: (context, snapshot) {
+        final info = snapshot.data ?? const {};
+        return Column(
+          crossAxisAlignment: .stretch,
+          children: [
+            for (final name in state.projectNames)
+              _ProjectRow(
+                info: name == state.activeProject ? state.appInfo : info[name],
+                onDelete: () => widget.onDelete(name),
+                active: name == state.activeProject,
+                loading: state.loading,
+                name: name,
+              ),
           ],
         );
       },
@@ -110,27 +158,73 @@ class const ProfileCard({super.key}) extends StatelessWidget {
   }
 }
 
-class const _ProjectSwitcher({required final bool loading})
-    extends StatelessWidget {
+/// One saved project: icon, app name, package ID, and Open or Delete.
+class const _ProjectRow({
+  required final VoidCallback onDelete,
+  required final AppInfoModel? info,
+  required final bool loading,
+  required final bool active,
+  required final String name,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final ft = context.flushipTheme;
+    final colors = context.flushipTheme.colors;
+    final title = info?.displayName(name) ?? name;
+    final detail = info?.detail ?? '';
 
-    return AppButton.icon(
-      onPressed: loading
-          ? null
-          : () => ProjectSwitcherSheet.pickAndSwitch(context),
-      tooltip: 'Switch project',
-      leading: loading
-          ? SizedBox.square(
-              dimension: 18,
-              child: CircularProgressIndicator(
-                color: ft.colors.accent,
-                strokeWidth: 2,
+    void open() => context.read<ConfigBloc>().add(
+      SwitchProjectProfile(
+        onSuccess: (_) => AppToast.success('Opened $title'),
+        onError: (error) => AppToast.error(error.message),
+        projectName: name,
+      ),
+    );
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: colors.cardBorder)),
+      ),
+      child: Row(
+        spacing: 12,
+        children: [
+          ProjectIcon(iconPath: info?.appIconPath, name: title, size: 34),
+          Column(
+            crossAxisAlignment: .start,
+            spacing: 2,
+            children: [
+              Row(
+                spacing: 8,
+                children: [
+                  AppText(title, weight: .w600, overflow: .ellipsis).flexible(),
+                  if (active)
+                    AppStatusPill(label: 'Open', color: colors.success),
+                ],
               ),
-            )
-          : Icon(Icons.swap_horiz_rounded, color: ft.colors.textDim, size: 22),
-      size: .sm,
+              if (detail.isNotEmpty)
+                AppText(
+                  detail,
+                  color: colors.textDim,
+                  overflow: .ellipsis,
+                  variant: .code,
+                  size: .caption,
+                  maxLines: 1,
+                ),
+            ],
+          ).expanded(),
+          if (!active) ...[
+            AppButton.secondary(
+              onPressed: loading ? null : open,
+              label: 'Open',
+              size: .sm,
+            ),
+            AppButton.ghost(
+              onPressed: loading ? null : onDelete,
+              label: 'Delete',
+              size: .sm,
+            ),
+          ],
+        ],
+      ).padSym(h: 20, v: 12),
     );
   }
 }

@@ -11,7 +11,6 @@ import 'package:fluship/shared/models/release/release_target.dart';
 import 'package:fluship/features/config/bloc/config_bloc.dart';
 import 'package:fluship/shared/widgets/app_status_pill.dart';
 import 'package:fluship/services/pipeline/pipeline.dart';
-import 'package:fluship/shared/widgets/app_section.dart';
 import 'package:fluship/shared/widgets/app_button.dart';
 import 'package:fluship/services/file_revealer.dart';
 import 'package:fluship/shared/widgets/app_toast.dart';
@@ -36,39 +35,94 @@ class const HistoryRunDetail({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final ft = context.flushipTheme;
     final run = state.selected;
     if (run == null) return const SizedBox.shrink();
+    final busy = state.isResharing;
 
     return ListView(
-      padding: .all(ft.spacing.lg),
       children: [
-        Column(
-          crossAxisAlignment: .stretch,
-          spacing: ft.spacing.md,
+        _Header(run: run, onBack: onBack),
+        if (state.reshare.isNotEmpty)
+          _Block(children: [ReshareProgress(statuses: state.reshare)]),
+        _Block(
+          title: 'Build files',
+          trailing: AppButton.primary(
+            onPressed: busy || run.artifacts.isEmpty
+                ? null
+                : () => ReshareDialog.show(context, run),
+            leading: const Icon(Icons.ios_share_rounded, size: 15),
+            label: 'Share again',
+            size: .sm,
+          ),
           children: [
-            _Header(run: run, onBack: onBack, busy: state.isResharing),
-            if (state.reshare.isNotEmpty)
-              ReshareProgress(statuses: state.reshare),
-            _Files(run: run),
-            if (run.links.isNotEmpty) _Links(run: run),
-            if (run.releaseNotes case final notes? when notes.trim().isNotEmpty)
-              AppSection(title: 'Release notes', children: [AppText(notes)]),
-            AppSection(
-              subtitle: 'Tap a step to see its log.',
-              title: 'Steps',
-              children: [
-                PipelineTimeline(
-                  detailFor: (index) =>
-                      ConsoleLinesView(lines: run.stepLog(state.log, index)),
-                  steps: run.stepViews,
-                  scrollable: false,
-                ),
-              ],
+            if (run.artifacts.isEmpty)
+              AppText(
+                'No build files kept for this release.',
+                color: context.flushipTheme.colors.textDim,
+                size: .caption,
+              ),
+            for (final path in run.artifacts) _FileRow(path: path),
+          ],
+        ),
+        if (run.links.isNotEmpty) _Links(run: run),
+        if (run.releaseNotes case final notes? when notes.trim().isNotEmpty)
+          _Block(title: "What's new", children: [AppText(notes)]),
+        _Block(
+          title: 'Steps',
+          trailing: AppText(
+            'Tap a step for its log',
+            color: context.flushipTheme.colors.textDim,
+            size: .caption,
+          ),
+          children: [
+            PipelineTimeline(
+              detailFor: (index) =>
+                  ConsoleLinesView(lines: run.stepLog(state.log, index)),
+              steps: run.stepViews,
+              scrollable: false,
             ),
           ],
         ),
+        _Actions(run: run, busy: busy),
       ],
+    );
+  }
+}
+
+/// A part of the details panel, with a small heading and a rule under it.
+class const _Block({
+  required final List<Widget> children,
+  final Widget? trailing,
+  final String? title,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.flushipTheme.colors;
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: colors.cardBorder)),
+      ),
+      child: Column(
+        crossAxisAlignment: .stretch,
+        spacing: 8,
+        children: [
+          if (title != null || trailing != null)
+            Row(
+              spacing: 8,
+              children: [
+                AppText(
+                  title ?? '',
+                  color: colors.textDim,
+                  size: .caption,
+                  weight: .w600,
+                ).expanded(),
+                ?trailing,
+              ],
+            ),
+          ...children,
+        ],
+      ).padSym(h: 18, v: 14),
     );
   }
 }
@@ -76,13 +130,60 @@ class const HistoryRunDetail({
 class const _Header({
   required final VoidCallback? onBack,
   required final RunRecord run,
-  required final bool busy,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final ft = context.flushipTheme;
-    final colors = ft.colors;
+    final colors = context.flushipTheme.colors;
     final color = run.status.color(colors);
+    final failure = run.steps
+        .where((step) => step.status == .failed && step.errorMessage != null)
+        .firstOrNull
+        ?.errorMessage;
+
+    return _Block(
+      children: [
+        Row(
+          spacing: 8,
+          children: [
+            if (onBack case final onBack?)
+              AppButton.icon(
+                leading: const Icon(Icons.arrow_back_rounded),
+                tooltip: 'All releases',
+                onPressed: onBack,
+              ),
+            AppText(run.label, weight: .w700, size: .subtitle).flexible(),
+            AppStatusPill(label: run.status.label, color: color),
+          ],
+        ),
+        AppText(
+          [
+            run.startedLabel,
+            PipelineUtils.formatPipelineDuration(run.elapsed),
+            if (run.branch.isNotEmpty) run.branch,
+          ].join(' · '),
+          color: colors.textDim,
+          size: .caption,
+        ),
+        if (run.summary.isNotEmpty)
+          AppText(run.summary, color: colors.textDim, size: .caption),
+        if (failure != null)
+          Container(
+            padding: const .symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: colors.danger.withValues(alpha: 0.12),
+              borderRadius: .circular(8),
+            ),
+            child: AppText(failure, color: colors.danger, size: .caption),
+          ),
+      ],
+    );
+  }
+}
+
+class const _Actions({required final RunRecord run, required final bool busy})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
     final bloc = context.read<HistoryBloc>();
     final playConnected = context.select(
       (ConfigBloc config) =>
@@ -103,104 +204,26 @@ class const _Header({
       if (confirmed) bloc.add(DeleteRun(run));
     }
 
-    return Column(
-      crossAxisAlignment: .stretch,
-      spacing: ft.spacing.sm,
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
       children: [
-        Wrap(
-          crossAxisAlignment: .center,
-          alignment: .spaceBetween,
-          runSpacing: ft.spacing.sm,
-          spacing: ft.spacing.md,
-          children: [
-            Row(
-              mainAxisSize: .min,
-              spacing: ft.spacing.sm,
-              children: [
-                if (onBack case final onBack?)
-                  AppButton.icon(
-                    leading: const Icon(Icons.arrow_back_rounded),
-                    tooltip: 'All releases',
-                    onPressed: onBack,
-                  ),
-                AppText.headline(run.label, weight: .w700),
-                AppStatusPill(
-                  leading: Icon(run.status.icon, size: 14, color: color),
-                  label: run.status.name.toUpperCase(),
-                  color: color,
-                ),
-              ],
-            ),
-            Row(
-              mainAxisSize: .min,
-              spacing: ft.spacing.sm,
-              children: [
-                AppButton.icon(
-                  leading: Icon(
-                    Icons.delete_outline_rounded,
-                    color: colors.danger,
-                  ),
-                  onPressed: busy ? null : delete,
-                  tooltip: 'Remove from History',
-                  variant: .secondary,
-                ),
-                if (run.artifactsDir case final dir?)
-                  AppButton.secondary(
-                    leading: const Icon(Icons.folder_open_rounded, size: 16),
-                    onPressed: () => FileRevealer.reveal(dir),
-                    label: 'Show files',
-                  ),
-                if (canPromote)
-                  AppButton.secondary(
-                    leading: const Icon(Icons.trending_up_rounded, size: 16),
-                    onPressed: () => PlayPromoteDialog.show(context, run),
-                    label: 'Promote',
-                  ),
-                AppButton.primary(
-                  onPressed: busy || run.artifacts.isEmpty
-                      ? null
-                      : () => ReshareDialog.show(context, run),
-                  leading: const Icon(Icons.send_rounded, size: 16),
-                  label: 'Reshare',
-                ),
-              ],
-            ),
-          ],
-        ),
-        AppText(
-          [
-            run.startedLabel,
-            PipelineUtils.formatPipelineDuration(run.elapsed),
-            if (run.branch.isNotEmpty) run.branch,
-            run.appName,
-          ].join(' · '),
-          color: colors.textDim,
-          variant: .custom,
-          size: .caption,
-        ),
-        if (run.summary.isNotEmpty) AppText(run.summary),
-      ],
-    );
-  }
-}
-
-class const _Files({required final RunRecord run}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return AppSection(
-      subtitle: 'Built by this release. Reshare sends these again.',
-      title: 'Files',
-      children: [
-        if (run.artifacts.isEmpty)
-          AppText(
-            'This release did not build any files.',
-            color: context.flushipTheme.colors.textDim,
-            variant: .custom,
-            size: .caption,
+        if (canPromote)
+          AppButton.secondary(
+            onPressed: () => PlayPromoteDialog.show(context, run),
+            label: 'Promote on Play',
           ),
-        for (final path in run.artifacts) _FileRow(path: path),
+        if (run.artifactsDir case final dir?)
+          AppButton.secondary(
+            onPressed: () => FileRevealer.reveal(dir),
+            label: 'Show files',
+          ),
+        AppButton.ghost(
+          onPressed: busy ? null : delete,
+          label: 'Remove from History',
+        ),
       ],
-    );
+    ).padSym(h: 18, v: 14);
   }
 }
 
@@ -234,40 +257,51 @@ class _FileRowState extends State<_FileRow> {
         final bytes = snapshot.data;
         final missing = snapshot.connectionState == .done && bytes == null;
 
-        return Row(
-          spacing: 12,
-          children: [
-            Icon(
-              Icons.insert_drive_file_outlined,
-              color: missing ? colors.textDim : colors.accent,
-              size: 18,
-            ),
-            Column(
-              crossAxisAlignment: .start,
-              children: [
-                AppText(
-                  color: missing ? colors.textDim : null,
-                  overflow: .ellipsis,
-                  p.basename(path),
-                  weight: .w500,
-                  maxLines: 1,
+        return Container(
+          padding: const .symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            border: .all(color: colors.cardBorder),
+            borderRadius: .circular(8),
+          ),
+          child: Row(
+            spacing: 10,
+            children: [
+              Icon(Icons.inventory_2_outlined, color: colors.textDim, size: 16),
+              Column(
+                crossAxisAlignment: .start,
+                children: [
+                  AppText(
+                    color: missing ? colors.textDim : null,
+                    overflow: .ellipsis,
+                    p.basename(path),
+                    variant: .code,
+                    size: .caption,
+                    maxLines: 1,
+                  ),
+                  AppText(
+                    missing ? 'No longer on disk' : _format(bytes ?? 0),
+                    color: missing ? colors.warn : colors.textDim,
+                    size: .caption,
+                  ),
+                ],
+              ).expanded(),
+              if (!missing) ...[
+                AppButton.ghost(
+                  onPressed: () async {
+                    await Clipboard.setData(ClipboardData(text: path));
+                    AppToast.success('Path copied');
+                  },
+                  label: 'Copy path',
+                  size: .sm,
                 ),
-                AppText(
-                  missing ? 'No longer on disk' : _format(bytes ?? 0),
-                  color: missing ? colors.warn : colors.textDim,
-                  variant: .custom,
-                  size: .caption,
+                AppButton.secondary(
+                  onPressed: () => FileRevealer.reveal(path),
+                  label: 'Show',
+                  size: .sm,
                 ),
               ],
-            ).expanded(),
-            if (!missing)
-              AppButton.icon(
-                leading: const Icon(Icons.folder_open_rounded, size: 16),
-                onPressed: () => FileRevealer.reveal(path),
-                tooltip: 'Show in folder',
-                size: .sm,
-              ),
-          ],
+            ],
+          ),
         );
       },
     );
@@ -279,8 +313,7 @@ class const _Links({required final RunRecord run}) extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.flushipTheme.colors;
 
-    return AppSection(
-      subtitle: 'Where this release can be downloaded.',
+    return _Block(
       title: 'Links',
       children: [
         for (final (:label, :url) in run.links)

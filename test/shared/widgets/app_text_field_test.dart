@@ -1,5 +1,6 @@
 import 'package:fluship/core/app_theme/mappers/app_theme_data_mapper.dart';
-import 'package:fluship/core/app_theme/presets/one_dark.dart';
+import 'package:fluship/core/app_theme/presets/accent_preset.dart';
+import 'package:fluship/core/app_theme/models/app_themes.dart';
 import 'package:fluship/shared/widgets/app_text_field.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,7 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   Widget buildField(String? value) {
     return MaterialApp(
-      theme: const OneDarkPreset().lightTheme.toThemeData(brightness: .light),
+      theme: const AccentPreset(AppThemes.defaultTheme).lightTheme
+          .toThemeData(brightness: .light),
       home: Scaffold(
         body: AppTextField.label(
           initialValue: value,

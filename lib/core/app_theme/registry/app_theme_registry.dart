@@ -39,8 +39,9 @@ class AppThemeRegistry._() {
   }
 
   static List<AppThemes> get availableThemes {
-    final ids = _presets.keys.toList();
-    ids.sort((a, b) => a.key.compareTo(b.key));
-    return ids;
+    return [
+      for (final id in AppThemes.values)
+        if (_presets.containsKey(id)) id,
+    ];
   }
 }

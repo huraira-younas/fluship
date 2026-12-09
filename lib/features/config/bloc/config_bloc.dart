@@ -51,12 +51,13 @@ class ConfigBloc(final ProjectProfilesStore _profilesStore)
         }
 
         try {
-          final appIconPath = await _projectService.resolveAppIconPath(
-            projectPath,
-          );
+          final (appIconPath, packageId) = await (
+            _projectService.resolveAppIconPath(projectPath),
+            _projectService.extractPackageId(projectPath),
+          ).wait;
           return MapEntry(
             projectName,
-            appInfo.copyWith(appIconPath: appIconPath),
+            appInfo.copyWith(appIconPath: appIconPath, packageId: packageId),
           );
         } on FlutterProjectException {
           return MapEntry(projectName, appInfo);

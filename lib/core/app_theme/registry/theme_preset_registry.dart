@@ -1,15 +1,11 @@
 import '../interfaces/theme_preset_module.dart';
 import '../presets/exports.dart';
+import '../models/app_themes.dart';
 import 'app_theme_registry.dart';
 
 class ThemePresetRegistry._() {
-  static const List<ThemePresetModule> modules = [
-    CatppuccinMochaPreset(),
-    InstagramPreset(),
-    OneDarkPreset(),
-    CrimsonPreset(),
-    GitHubPreset(),
-    NordPreset(),
+  static final List<ThemePresetModule> modules = [
+    for (final id in AppThemes.values) AccentPreset(id),
   ];
 
   static void registerAll() {

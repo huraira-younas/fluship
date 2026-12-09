@@ -11,7 +11,19 @@ final class const AppInfoModel({
   final String? projectName,
   final String? version,
   final String? appName,
+
+  /// Android applicationId, or the iOS bundle ID. Read from the project.
+  final String? packageId,
 }) extends BaseConfig {
+  /// The app's display name, or [fallback] when it is unknown.
+  String displayName(String fallback) {
+    final name = appName?.trim();
+    return name == null || name.isEmpty ? fallback : name;
+  }
+
+  /// The line under the name: the package ID, or else the folder.
+  String get detail => packageId ?? flutterProjectPath ?? '';
+
   @override
   AppInfoModel copyWith({
     String? flushipWorkspacePath,
@@ -21,6 +33,7 @@ final class const AppInfoModel({
     String? projectName,
     String? version,
     String? appName,
+    String? packageId,
     bool? enabled,
   }) => AppInfoModel(
     flushipWorkspacePath: flushipWorkspacePath ?? this.flushipWorkspacePath,
@@ -31,6 +44,7 @@ final class const AppInfoModel({
     enabled: enabled ?? this.enabled,
     version: version ?? this.version,
     appName: appName ?? this.appName,
+    packageId: packageId ?? this.packageId,
   );
 
   factory fromJson(Map<String, dynamic>? json) {
@@ -66,6 +80,7 @@ final class const AppInfoModel({
     appIconPath,
     projectName,
     buildNumber,
+    packageId,
     appName,
     enabled,
     version,

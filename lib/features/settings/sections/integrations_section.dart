@@ -3,7 +3,7 @@ import 'package:fluship/shared/models/release/release_target.dart';
 import 'package:fluship/shared/extensions/widget_extensions.dart';
 import 'package:fluship/features/config/bloc/config_bloc.dart';
 import 'package:fluship/shared/widgets/app_status_pill.dart';
-import 'package:fluship/shared/widgets/app_section.dart';
+import 'package:fluship/shared/widgets/app_panel.dart';
 import 'package:fluship/shared/widgets/app_button.dart';
 import 'package:fluship/shared/widgets/app_text.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -25,117 +25,192 @@ extension on ReleaseChannel {
     .drive => const GoogleDrive(),
     .email => const EmailReport(),
   };
-
-  IconData get icon => switch (this) {
-    .whatsapp => Icons.forum_outlined,
-    .testFlight => Icons.phone_iphone,
-    .slack => Icons.tag_rounded,
-    .drive => Icons.cloud_outlined,
-    .email => Icons.mail_outline,
-    .play => Icons.shop_outlined,
-  };
 }
 
 /// Every store and notifier, whether it is connected, and its form.
 class const IntegrationsSection({super.key}) extends StatelessWidget {
-  static Future<void> open(BuildContext context, ReleaseChannel channel) {
-    final ft = context.flushipTheme;
+  static const _minCardWidth = 260.0;
+  static const _gap = 14.0;
 
-    return showDialog<void>(
+  /// Slides [channel]'s form in from the right.
+  static Future<void> open(BuildContext context, ReleaseChannel channel) {
+    return showGeneralDialog<void>(
+      transitionDuration: const Duration(milliseconds: 220),
+      barrierColor: Colors.black.withValues(alpha: 0.4),
+      barrierLabel: 'Close ${channel.label}',
+      barrierDismissible: true,
       context: context,
-      builder: (dialog) => Dialog(
-        backgroundColor: ft.colors.bg,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 620),
-          child: SingleChildScrollView(
-            padding: .all(ft.spacing.md),
-            child: Column(
-              crossAxisAlignment: .stretch,
-              spacing: ft.spacing.md,
-              children: [
-                channel.form,
-                AppButton.primary(
-                  onPressed: () => Navigator.of(dialog).pop(),
-                  label: 'Done',
-                ).align(align: .centerRight),
-              ],
-            ),
-          ),
+      transitionBuilder: (_, animation, _, child) => SlideTransition(
+        position: Tween(begin: const Offset(1, 0), end: Offset.zero).animate(
+          CurvedAnimation(parent: animation, curve: Curves.easeOutCubic),
         ),
+        child: child,
       ),
+      pageBuilder: (_, _, _) => _IntegrationPanel(channel: channel),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final dist = context.select((ConfigBloc bloc) => bloc.state.distribution);
-    final connected = ReleaseChannel.values.where((c) => c.isConnected(dist));
 
-    return AppSection(
-      title: 'Integrations',
-      subtitle:
-          '${connected.length} of ${ReleaseChannel.values.length} connected. '
-          'Changes save as you type.',
-      children: [
-        for (final (title, channels) in [
-          ('Stores', ReleaseChannel.stores),
-          ('Notify', ReleaseChannel.notifiers),
-        ]) ...[
-          AppText(title, variant: .secondary, weight: .w600, size: .caption),
-          for (final channel in channels)
-            _IntegrationTile(
-              connected: channel.isConnected(dist),
-              channel: channel,
-            ),
-        ],
-      ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns = ((constraints.maxWidth + _gap) / (_minCardWidth + _gap))
+            .floor()
+            .clamp(1, 3);
+        final width = (constraints.maxWidth - _gap * (columns - 1)) / columns;
+
+        return Wrap(
+          runSpacing: _gap,
+          spacing: _gap,
+          children: [
+            for (final channel in ReleaseChannel.values)
+              SizedBox(
+                width: width,
+                child: _IntegrationCard(
+                  connected: channel.isConnected(dist),
+                  channel: channel,
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }
 
-class const _IntegrationTile({
+/// The square badge with a channel's short name.
+class const _Badge({required final ReleaseChannel channel})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 36,
+      height: 36,
+      alignment: .center,
+      decoration: BoxDecoration(
+        color: context.flushipTheme.colors.hover,
+        borderRadius: .circular(9),
+      ),
+      child: AppText(channel.abbr, size: .caption, weight: .w700),
+    );
+  }
+}
+
+class const _IntegrationCard({
   required final ReleaseChannel channel,
   required final bool connected,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final ft = context.flushipTheme;
-    final colors = ft.colors;
+    final colors = context.flushipTheme.colors;
     final available = channel.isAvailable;
 
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: .circular(ft.radius.input),
-        border: .all(color: colors.cardBorder),
-        color: colors.consoleBg,
-      ),
-      child: Row(
-        spacing: ft.spacing.md,
+    return AppPanel(
+      padding: const .all(16),
+      child: Column(
+        crossAxisAlignment: .stretch,
+        spacing: 12,
         children: [
-          Icon(channel.icon, color: colors.accent, size: 22),
-          Column(
-            crossAxisAlignment: .start,
-            spacing: 2,
+          Row(
+            spacing: 10,
             children: [
-              AppText(channel.label, weight: .w600),
-              AppText(
-                available ? channel.description : 'Needs a Mac with Xcode.',
-                color: colors.textDim,
-                variant: .custom,
-                size: .caption,
+              _Badge(channel: channel),
+              AppText(channel.label, weight: .w600).expanded(),
+              AppStatusPill(
+                color: connected ? colors.success : colors.textDim,
+                label: connected ? 'Connected' : 'Not set up',
               ),
             ],
-          ).expanded(),
-          AppStatusPill(
-            color: connected ? colors.success : colors.textDim,
-            label: connected ? 'Connected' : 'Not set up',
+          ),
+          SizedBox(
+            height: 40,
+            child: AppText(
+              available ? channel.description : 'Needs a Mac with Xcode.',
+              color: colors.textDim,
+              overflow: .ellipsis,
+              size: .caption,
+              maxLines: 2,
+            ),
           ),
           AppButton.secondary(
             onPressed: () => IntegrationsSection.open(context, channel),
-            label: connected ? 'Edit' : 'Set up',
-          ),
+            label: connected ? 'Edit' : 'Connect',
+            size: .sm,
+          ).align(align: .centerRight),
         ],
-      ).padSym(h: ft.spacing.md, v: ft.spacing.sm + 2),
+      ),
+    );
+  }
+}
+
+/// A channel's form in a panel on the right edge of the window.
+class const _IntegrationPanel({required final ReleaseChannel channel})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.flushipTheme.colors;
+    final connected = context.select(
+      (ConfigBloc bloc) => channel.isConnected(bloc.state.distribution),
+    );
+    final close = Navigator.of(context).pop;
+
+    return Align(
+      alignment: .centerRight,
+      child: Material(
+        color: colors.cardBg,
+        elevation: 16,
+        child: SizedBox(
+          width: 460,
+          height: .infinity,
+          child: Column(
+            crossAxisAlignment: .stretch,
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border(bottom: BorderSide(color: colors.cardBorder)),
+                ),
+                child: Row(
+                  spacing: 10,
+                  children: [
+                    _Badge(channel: channel),
+                    Column(
+                      crossAxisAlignment: .start,
+                      children: [
+                        AppText(channel.label, weight: .w600),
+                        AppText(
+                          connected ? 'Connected' : 'Not set up',
+                          color: colors.textDim,
+                          size: .caption,
+                        ),
+                      ],
+                    ).expanded(),
+                    AppButton.icon(
+                      leading: const Icon(Icons.close_rounded),
+                      onPressed: close,
+                      tooltip: 'Close',
+                    ),
+                  ],
+                ).padSym(h: 20, v: 16),
+              ),
+              SingleChildScrollView(
+                padding: const .all(20),
+                child: channel.form,
+              ).expanded(),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border(top: BorderSide(color: colors.cardBorder)),
+                ),
+                child: AppButton.primary(
+                  onPressed: close,
+                  label: 'Done',
+                ).align(align: .centerRight).padSym(h: 20, v: 14),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

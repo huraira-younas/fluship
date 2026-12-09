@@ -1,103 +1,122 @@
 import 'package:fluship/core/app_theme/fluship_theme_extension.dart';
 import 'package:fluship/shared/extensions/widget_extensions.dart';
+import 'package:fluship/shared/widgets/app_status_pill.dart';
 import 'package:fluship/services/process/process.dart';
+import 'package:fluship/shared/widgets/app_button.dart';
+import 'package:fluship/shared/widgets/app_sheet.dart';
 import 'package:fluship/shared/widgets/app_text.dart';
 import 'package:material_ui/material_ui.dart';
 
-class const ProcessRowTile({
+/// Column layout shared by the header and every row of the process table.
+class const ProcessColumns({
+  required final Widget process,
+  required final Widget command,
+  required final Widget owner,
+  required final Widget memory,
+  required final Widget action,
+  required final bool compact,
+  super.key,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      spacing: 12,
+      children: [
+        process.expanded(flex: 10),
+        if (!compact) ...[
+          command.expanded(flex: 18),
+          SizedBox(width: 110, child: owner.align(align: .centerLeft)),
+        ],
+        SizedBox(width: 80, child: memory.align(align: .centerRight)),
+        SizedBox(width: 70, child: action.align(align: .centerRight)),
+      ],
+    );
+  }
+}
+
+/// One process: name and PID, command, owner, memory, and Stop.
+class const ProcessTableRow({
   required final VoidCallback onKill,
   required final ProcessRow row,
+  required final bool compact,
   super.key,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ft = context.flushipTheme;
-    final color = switch (row.kind) {
-      .active => ft.colors.success,
-      .orphan => ft.colors.warn,
+    final colors = ft.colors;
+    final (owner, ownerColor) = switch (row.kind) {
+      .active => (row.sessionLabel ?? 'Fluship', colors.accent),
+      .orphan => ('Nobody', colors.warn),
     };
 
-    final shape = RoundedRectangleBorder(
-      side: BorderSide(color: ft.colors.cardBorder),
-      borderRadius: .circular(ft.radius.card),
-    );
-
-    return Material(
-      color: ft.colors.cardBg,
-      shape: shape,
-      child: ListTile(
-        onTap: () => _showDetails(context, ft),
-        visualDensity: .compact,
-        shape: shape,
-        leading: Icon(
-          ProcessCommandLabel.iconFor(row.command),
-          color: color,
-          size: 22,
+    return InkWell(
+      onTap: () => _showDetails(context),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: colors.cardBorder)),
         ),
-        title: AppText.body(row.displayName, weight: .w600),
-        subtitle: AppText.custom(
-          'PID ${row.pid}'
-          '${row.sessionLabel != null ? ' · ${row.sessionLabel}' : ''}'
-          '${row.depth > 0 ? ' · depth ${row.depth}' : ''}',
-          color: ft.colors.textDim,
-          size: .caption,
-        ),
-        trailing: Row(
-          spacing: ft.spacing.sm,
-          mainAxisSize: .min,
-          children: <Widget>[
-            _badge(ft, color),
-            IconButton(
-              icon: Icon(Icons.delete_outline_rounded, color: ft.colors.danger),
-              tooltip: 'Kill process',
-              onPressed: onKill,
-            ),
-          ],
-        ),
-      ),
-    ).padOnly(l: row.depth * 18.0, b: ft.spacing.sm);
-  }
-
-  Widget _badge(FlushipThemeExtension ft, Color color) {
-    return Container(
-      padding: .symmetric(horizontal: ft.spacing.sm, vertical: 4),
-      decoration: BoxDecoration(
-        borderRadius: .circular(ft.radius.btn),
-        color: color.withValues(alpha: 0.14),
-      ),
-      child: AppText.custom(
-        size: .caption,
-        weight: .w600,
-        row.kindLabel,
-        color: color,
+        child: ProcessColumns(
+          compact: compact,
+          process: Column(
+            crossAxisAlignment: .start,
+            spacing: 1,
+            children: [
+              AppText(
+                row.displayName,
+                overflow: .ellipsis,
+                weight: .w600,
+                maxLines: 1,
+              ),
+              AppText(
+                'PID ${row.pid}',
+                color: colors.textDim,
+                variant: .code,
+                size: .caption,
+              ),
+            ],
+          ).padOnly(l: row.depth * 16.0),
+          command: AppText(
+            row.command,
+            color: colors.textDim,
+            overflow: .ellipsis,
+            variant: .code,
+            size: .caption,
+            maxLines: 1,
+          ),
+          owner: AppStatusPill(label: owner, color: ownerColor),
+          memory: AppText(
+            row.memoryLabel,
+            color: colors.textDim,
+            variant: .code,
+            size: .caption,
+          ),
+          action: AppButton.ghost(onPressed: onKill, label: 'Stop', size: .sm),
+        ).padSym(h: 18, v: 10),
       ),
     );
   }
 
-  void _showDetails(BuildContext context, FlushipThemeExtension ft) {
-    showModalBottomSheet<void>(
-      backgroundColor: ft.colors.cardBg,
-      context: context,
-      shape: RoundedRectangleBorder(
-        borderRadius: .vertical(top: .circular(ft.radius.card)),
-      ),
-      builder: (ctx) => Column(
+  void _showDetails(BuildContext context) {
+    final ft = context.flushipTheme;
+
+    AppSheet.show<void>(
+      subtitle: row.kindDescription,
+      title: row.displayName,
+      maxWidth: 640,
+      builder: (_) => Column(
         crossAxisAlignment: .stretch,
         spacing: ft.spacing.md,
         mainAxisSize: .min,
         children: [
-          AppText.title(row.displayName),
-          AppText.custom(color: ft.colors.textDim, row.kindDescription),
-          AppText.custom(
+          AppText(
+            'PID ${row.pid} · parent ${row.ppid} · ${row.memoryLabel}',
             color: ft.colors.textDim,
-            'PID ${row.pid} · PPID ${row.ppid}',
           ),
-          SelectableText(
-            row.command,
-            style: TextStyle(color: ft.colors.text, fontSize: 13),
-          ),
+          AppText(row.command, variant: .code, selectable: true),
         ],
-      ).padAll(ft.spacing.lg),
+      ),
+      context,
     );
   }
 }

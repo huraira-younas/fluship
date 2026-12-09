@@ -126,10 +126,41 @@ version: 1.4.2+17
       await settle(tester);
       expect(find.text('Clean finished in 4s'), findsOneWidget);
 
-      await tester.tap(find.text('Reshare'));
+      await tester.tap(find.text('Share again'));
       await settle(tester);
       expect(find.text('Reshare v1.4.2 (17)'), findsOneWidget);
       expect(find.text('Connect it in Settings first.'), findsWidgets);
     });
   }
+
+  testWidgets('History filters runs by result and search', (tester) async {
+    tester.view.physicalSize = const Size(1600, 1000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.runAsync(saveProject);
+    await tester.pumpWidget(const App());
+    await settle(tester);
+    await tester.runAsync(saveRun);
+
+    await tester.tap(find.text('History'));
+    await settle(tester);
+    expect(find.text('No releases match.'), findsNothing);
+
+    await tester.tap(find.text('Failed'));
+    await settle(tester);
+    expect(find.text('No releases match.'), findsOneWidget);
+
+    await tester.tap(find.text('All'));
+    await settle(tester);
+    await tester.enterText(find.byType(TextField), 'release/9');
+    await settle(tester);
+    expect(find.text('No releases match.'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'main');
+    await settle(tester);
+    expect(find.text('No releases match.'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }

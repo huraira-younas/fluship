@@ -87,18 +87,6 @@ final class const ReleasePlan({
           message: 'Pick at least one file to build.',
           blocking: true,
         ),
-      for (final channel in ReleaseChannel.stores)
-        if (channel.needs case final build?
-            when channel.isAvailable &&
-                channel.isConnected(dist) &&
-                channel.isOn(dist) &&
-                !build.isOn(state))
-          ReleaseIssue(
-            message:
-                '${channel.label} is skipped: it needs the ${build.label}.',
-            fix: [build.enable(state)],
-            fixLabel: 'Build ${build.label}',
-          ),
       if (ReleaseChannel.slack.isConnected(dist) &&
           ReleaseChannel.slack.isOn(dist) &&
           !ReleaseChannel.drive.isActive(state))

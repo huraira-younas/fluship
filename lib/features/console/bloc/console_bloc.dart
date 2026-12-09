@@ -142,7 +142,7 @@ class ConsoleBloc({required final IConsoleSessionPool _pool})
     String projectRoot,
   ) async {
     final id = _newSessionId();
-    final title = 'Fluship T${state.nextTerminalIndex}';
+    final title = 'Shell ${state.nextTerminalIndex}';
 
     await _pool.create(sessionId: id, projectRoot: projectRoot);
 
@@ -208,7 +208,7 @@ class ConsoleBloc({required final IConsoleSessionPool _pool})
       commandHistory: const [],
       isRunning: false,
       lines: const [],
-      title: 'Pipeline',
+      title: 'Release log',
       id: id,
     );
 

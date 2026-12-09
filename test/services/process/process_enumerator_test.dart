@@ -17,6 +17,15 @@ void main() {
       expect(rows.first.command, 'flutter build apk');
     });
 
+    test('reads resident memory when ps reports it', () {
+      final rows = ProcessEnumerator.parseUnixOutput(
+        '  123  456  20480 flutter build apk\n',
+      );
+
+      expect(rows.single.command, 'flutter build apk');
+      expect(rows.single.memoryKb, 20480);
+    });
+
     test('ignores malformed lines', () {
       final rows = ProcessEnumerator.parseUnixOutput('not-a-process\n');
       expect(rows, isEmpty);
@@ -48,6 +57,18 @@ void main() {
 
       expect(rows, hasLength(1));
       expect(rows.single.command, 'flutter build apk, --debug');
+    });
+
+    test('reads working set size as memory', () {
+      const output = '''
+"ProcessId","ParentProcessId","WorkingSetSize","CommandLine"
+"123","456","2097152","cmd.exe /c flutter build"
+''';
+
+      final rows = ProcessEnumerator.parseWindowsOutput(output);
+
+      expect(rows.single.command, 'cmd.exe /c flutter build');
+      expect(rows.single.memoryKb, 2048);
     });
 
     test('parses legacy wmic csv rows', () {

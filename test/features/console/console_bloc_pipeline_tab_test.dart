@@ -110,7 +110,7 @@ void main() {
           commandHistory: [],
           isRunning: false,
           lines: [],
-          title: 'Fluship T1',
+          title: 'Shell 1',
           id: 'user_a',
         ),
         const ConsoleSession(
@@ -118,7 +118,7 @@ void main() {
           commandHistory: [],
           isRunning: false,
           lines: [],
-          title: 'Pipeline',
+          title: 'Release log',
           id: pipelineConsoleSessionId,
         ),
       ]);
@@ -135,7 +135,7 @@ void main() {
         commandHistory: [],
         isRunning: false,
         lines: [],
-        title: 'Pipeline',
+        title: 'Release log',
         id: pipelineConsoleSessionId,
       );
 
@@ -149,7 +149,7 @@ void main() {
         commandHistory: [],
         isRunning: false,
         lines: [],
-        title: 'Fluship T1',
+        title: 'Shell 1',
         id: 'user_a',
       );
 

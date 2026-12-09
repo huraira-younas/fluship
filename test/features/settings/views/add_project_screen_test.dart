@@ -1,7 +1,8 @@
 import 'package:fluship/services/project_service.dart/project_profiles_store.dart';
 import 'package:fluship/core/app_theme/mappers/app_theme_data_mapper.dart';
 import 'package:fluship/features/settings/views/add_project_screen.dart';
-import 'package:fluship/core/app_theme/presets/one_dark.dart';
+import 'package:fluship/core/app_theme/presets/accent_preset.dart';
+import 'package:fluship/core/app_theme/models/app_themes.dart';
 import 'package:fluship/features/config/bloc/config_bloc.dart';
 import 'package:fluship/core/shared_prefs/shared_prefs.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -29,7 +30,8 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
-          theme: const OneDarkPreset().darkTheme.toThemeData(brightness: .dark),
+          theme: const AccentPreset(AppThemes.defaultTheme).darkTheme
+              .toThemeData(brightness: .dark),
           home: BlocProvider<ConfigBloc>.value(
             value: bloc,
             child: const AddProjectScreen(),

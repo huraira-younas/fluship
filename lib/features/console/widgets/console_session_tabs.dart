@@ -1,5 +1,6 @@
 import 'package:fluship/features/console/models/console_session.dart';
 import 'package:fluship/core/app_theme/fluship_theme_extension.dart';
+import 'package:fluship/core/app_theme/terminal_colors.dart';
 import 'package:fluship/shared/extensions/widget_extensions.dart';
 import 'package:fluship/shared/widgets/app_text.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -9,7 +10,6 @@ import 'console_close_session.dart';
 import '../bloc/console_bloc.dart';
 
 const _animDuration = Duration(milliseconds: 200);
-const _tabRadius = 8.0;
 
 List<ConsoleSession> pipelineFirstSessions(List<ConsoleSession> sessions) {
   final pipeline = <ConsoleSession>[];
@@ -224,54 +224,43 @@ class _ConsoleSessionTabsBarState extends State<_ConsoleSessionTabsBar>
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.flushipTheme.colors;
-
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.consoleBg,
-        border: Border(bottom: BorderSide(color: colors.consoleBorder)),
-        borderRadius: .vertical(
-          top: .circular(context.flushipTheme.radius.btn),
-        ),
+    return Container(
+      padding: const .fromLTRB(8, 8, 8, 0),
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: TerminalColors.border)),
+        color: TerminalColors.strip,
       ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          return SingleChildScrollView(
-            scrollDirection: .horizontal,
-            controller: _scrollController,
-            clipBehavior: .none,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minWidth: constraints.maxWidth),
-              child: Row(
-                crossAxisAlignment: .end,
-                children: [
-                  ..._entries.map((entry) {
-                    final session = entry.session;
-                    final showClose = canCloseConsoleTab(
-                      widget.userSessionCount,
-                      session,
-                    );
+      child: SingleChildScrollView(
+        controller: _scrollController,
+        scrollDirection: .horizontal,
+        child: Row(
+          crossAxisAlignment: .end,
+          spacing: 2,
+          children: [
+            ..._entries.map((entry) {
+              final session = entry.session;
+              final showClose = canCloseConsoleTab(
+                widget.userSessionCount,
+                session,
+              );
 
-                    return _TabEnterExitTransition(
-                      animation: entry.controller,
-                      child: _SessionTab(
-                        onClose: showClose
-                            ? () => widget.onCloseSession(session)
-                            : null,
-                        onTap: () => widget.onSelectSession(session.id),
-                        isSelected: session.id == widget.activeSessionId,
-                        isRunning: session.isRunning,
-                        title: session.title,
-                        key: entry.key,
-                      ),
-                    );
-                  }),
-                  _AddTabButton(onTap: widget.onAddSession),
-                ],
-              ),
-            ),
-          );
-        },
+              return _TabEnterExitTransition(
+                animation: entry.controller,
+                child: _SessionTab(
+                  onClose: showClose
+                      ? () => widget.onCloseSession(session)
+                      : null,
+                  onTap: () => widget.onSelectSession(session.id),
+                  isSelected: session.id == widget.activeSessionId,
+                  isRunning: session.isRunning,
+                  title: session.title,
+                  key: entry.key,
+                ),
+              );
+            }),
+            _AddTabButton(onTap: widget.onAddSession),
+          ],
+        ),
       ),
     );
   }
@@ -300,10 +289,7 @@ class const _TabEnterExitTransition({
   }
 }
 
-// ---------------------------------------------------------------------------
-// Individual session tab
-// ---------------------------------------------------------------------------
-
+/// One tab: a live dot while it runs, its name, and a close button.
 class const _SessionTab({
   required final bool isSelected,
   required final bool isRunning,
@@ -312,84 +298,56 @@ class const _SessionTab({
   required final String title,
   super.key,
 }) extends StatelessWidget {
+  static const _radius = BorderRadius.vertical(top: .circular(7));
+
   @override
   Widget build(BuildContext context) {
-    final colors = context.flushipTheme.colors;
-    final canClose = onClose != null;
+    final accent = context.flushipTheme.colors.accent;
+    final onClose = this.onClose;
 
-    return TweenAnimationBuilder<double>(
-      tween: Tween(end: isSelected ? 1.0 : 0.0),
-      duration: const Duration(milliseconds: 160),
-      curve: Curves.easeInOut,
-      builder: (context, t, child) {
-        final bgColor = Color.lerp(colors.consoleBg, colors.consoleInner, t)!;
-        final labelColor = Color.lerp(colors.textDim, colors.text, t)!;
-        final closeColor = Color.lerp(colors.muted, colors.textDim, t)!;
-
-        // Selected tab drops 1px onto the output panel (Chrome-style merge).
-        return Transform.translate(
-          offset: Offset(0, t),
-          child: GestureDetector(
-            behavior: .opaque,
-            onTap: onTap,
-            child: Stack(
-              clipBehavior: .none,
+    return Semantics(
+      selected: isSelected,
+      button: true,
+      child: Material(
+        color: isSelected ? TerminalColors.tab : Colors.transparent,
+        borderRadius: _radius,
+        child: InkWell(
+          borderRadius: _radius,
+          onTap: onTap,
+          child: SizedBox(
+            height: 34,
+            child: Row(
+              mainAxisSize: .min,
+              spacing: 7,
               children: [
-                Container(
-                  padding: .symmetric(
-                    vertical: canClose ? 8 : 10,
-                    horizontal: 16,
+                if (isRunning)
+                  Container(
+                    width: 7,
+                    height: 7,
+                    decoration: BoxDecoration(color: accent, shape: .circle),
                   ),
-                  decoration: BoxDecoration(
-                    borderRadius: const .vertical(top: .circular(_tabRadius)),
-                    border: .all(color: colors.consoleBorder),
-                    color: bgColor,
-                  ),
-                  child: Row(
-                    mainAxisSize: .min,
-                    spacing: 6,
-                    children: [
-                      if (isRunning)
-                        Container(
-                          width: 6,
-                          height: 6,
-                          decoration: BoxDecoration(
-                            color: colors.accent,
-                            shape: .circle,
-                          ),
-                        ),
-                      AppText(
-                        weight: t > 0.5 ? .w600 : .w500,
-                        color: labelColor,
-                        variant: .custom,
-                        title,
-                      ),
-                      if (onClose != null)
-                        GestureDetector(
-                          behavior: .opaque,
-                          onTap: onClose,
-                          child: Icon(
-                            color: closeColor,
-                            Icons.close,
-                            size: 16,
-                          ).padOnly(t: 4, l: 4, b: 4),
-                        ),
-                    ],
-                  ),
+                AppText(
+                  title,
+                  color: isSelected
+                      ? TerminalColors.bright
+                      : TerminalColors.dim,
+                  weight: isSelected ? .w500 : .w400,
+                  size: .caption,
                 ),
-                if (t > 0)
-                  Positioned(
-                    left: 1,
-                    right: 1,
-                    bottom: 0,
-                    height: 1,
-                    child: ColoredBox(color: bgColor),
-                  ),
+                if (onClose != null)
+                  _IconTap(
+                    tooltip: 'Close $title',
+                    icon: Icons.close_rounded,
+                    onTap: onClose,
+                    size: 22,
+                  )
+                else
+                  const SizedBox(width: 4),
               ],
-            ),
+            ).padOnly(l: 12, r: 4),
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 }
@@ -398,19 +356,39 @@ class const _AddTabButton({required final VoidCallback? onTap})
     extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final colors = context.flushipTheme.colors;
-    final enabled = onTap != null;
-
-    return GestureDetector(
-      behavior: .opaque,
+    return _IconTap(
+      tooltip: onTap == null ? 'Up to 3 shells' : 'New shell',
+      icon: Icons.add_rounded,
       onTap: onTap,
-      child: Icon(
-        Icons.add,
-        size: 20,
-        color: enabled
-            ? colors.textDim
-            : colors.textDim.withValues(alpha: 0.35),
-      ).padSym(h: 12, v: 8),
+      size: 30,
+    ).padOnly(l: 4, b: 2);
+  }
+}
+
+class const _IconTap({
+  required final VoidCallback? onTap,
+  required final String tooltip,
+  required final IconData icon,
+  required final double size,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        borderRadius: .circular(6),
+        onTap: onTap,
+        child: SizedBox.square(
+          dimension: size,
+          child: Icon(
+            color: onTap == null
+                ? TerminalColors.dim.withValues(alpha: 0.4)
+                : TerminalColors.dim,
+            size: size > 24 ? 16 : 13,
+            icon,
+          ),
+        ),
+      ),
     );
   }
 }

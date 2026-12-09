@@ -287,7 +287,7 @@ class AppText extends StatelessWidget {
       return theme.headingColors[headingLevel!] ?? theme.colors.text;
     }
 
-    if (variant == .custom) return color!;
+    if (color case final color?) return color;
     final colors = theme.colors;
 
     return switch (variant) {

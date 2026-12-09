@@ -66,6 +66,7 @@ class const FlutterProjectService({PubspecParser? parser}) {
 
     final appName = await _extractAppName(flutterProjectPath, pubspec);
     final appIconPath = await resolveAppIconPath(flutterProjectPath);
+    final packageId = await extractPackageId(flutterProjectPath);
 
     final current = base ?? const AppInfoModel();
     return AppInfoModel(
@@ -76,8 +77,43 @@ class const FlutterProjectService({PubspecParser? parser}) {
       appIconPath: appIconPath,
       enabled: current.enabled,
       version: pubspec.version,
+      packageId: packageId,
       appName: appName,
     );
+  }
+
+  static final _gradleId = RegExp(r'''applicationId\s*=?\s*["']([^"']+)["']''');
+  static final _bundleId = RegExp(
+    r'PRODUCT_BUNDLE_IDENTIFIER = "?([\w.\-]+)"?;',
+  );
+
+  /// The Android applicationId, or else the iOS bundle ID of the Runner.
+  Future<String?> extractPackageId(String projectPath) async {
+    Future<String?> firstMatch(List<String> parts, RegExp pattern) async {
+      final file = File(p.joinAll([projectPath, ...parts]));
+      if (!await file.exists()) return null;
+      try {
+        final ids = pattern
+            .allMatches(await file.readAsString())
+            .map((match) => match.group(1)!)
+            .where((id) => !id.endsWith('Tests') && !id.contains(r'$'));
+        return ids.firstOrNull;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    return await firstMatch([
+          'android',
+          'app',
+          'build.gradle.kts',
+        ], _gradleId) ??
+        await firstMatch(['android', 'app', 'build.gradle'], _gradleId) ??
+        await firstMatch([
+          'ios',
+          'Runner.xcodeproj',
+          'project.pbxproj',
+        ], _bundleId);
   }
 
   Future<void> bumpVersion({
