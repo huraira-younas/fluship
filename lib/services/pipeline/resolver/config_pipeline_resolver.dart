@@ -44,7 +44,7 @@ abstract final class ConfigPipelineResolver {
       handlers: handlers,
       state,
     ),
-    ...resolvePostBuild(state),
+    ...resolvePostBuild(state, artifacts: artifacts),
     ...resolveReport(
       contextProvider: reportContextProvider,
       handlers: handlers,

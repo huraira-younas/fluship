@@ -25,26 +25,53 @@ class const ConsoleLineBuffer._() {
     _mergeInto(lines, stream: stream, chunk: chunk);
   }
 
+  /// Splits [chunk] into lines. Text after the last `\n` stays open, so the
+  /// next chunk continues it. One console line per output line keeps the
+  /// session cap and truncation working on lines, not on a whole command.
   static void _mergeInto(
     List<ConsoleLine> lines, {
     required ConsoleStream stream,
     required String chunk,
   }) {
-    final chunkKind = classifyConsoleLine(chunk, stream);
+    final parts = chunk.split('\n');
+    for (final (index, part) in parts.indexed) {
+      final endsLine = index < parts.length - 1;
+      if (part.isEmpty && !endsLine) continue;
+      _appendText(lines, stream: stream, text: part, complete: endsLine);
+    }
+    trimLinesInPlace(lines);
+  }
+
+  static void _appendText(
+    List<ConsoleLine> lines, {
+    required ConsoleStream stream,
+    required bool complete,
+    required String text,
+  }) {
     if (lines.isNotEmpty &&
         lines.last.stream == stream &&
         !lines.last.complete) {
       final last = lines.last;
+      final merged = limitText(last.text + text);
       lines[lines.length - 1] = last.copyWith(
-        kind: upgradeConsoleLineKind(last.kind, chunkKind),
-        text: limitText(last.text + chunk),
+        kind: upgradeConsoleLineKind(
+          last.kind,
+          classifyConsoleLine(merged, stream),
+        ),
+        complete: complete,
+        text: merged,
       );
-    } else {
-      lines.add(
-        ConsoleLine(stream: stream, text: limitText(chunk), kind: chunkKind),
-      );
+      return;
     }
-    trimLinesInPlace(lines);
+
+    lines.add(
+      ConsoleLine(
+        kind: classifyConsoleLine(text, stream),
+        text: limitText(text),
+        complete: complete,
+        stream: stream,
+      ),
+    );
   }
 
   static List<ConsoleLine> appendLine({
@@ -75,8 +102,10 @@ class const ConsoleLineBuffer._() {
     lines.removeRange(0, excess);
   }
 
+  /// Keeps the end of an over-long line: that is where a failure shows.
   static String limitText(String text) {
     if (text.length <= ConsoleLimits.maxLineLength) return text;
-    return '${text.substring(0, ConsoleLimits.maxLineLength)}\n… [output truncated]';
+    final tail = text.substring(text.length - ConsoleLimits.maxLineLength);
+    return '… [output truncated] $tail';
   }
 }

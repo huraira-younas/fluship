@@ -1,6 +1,7 @@
 import 'package:googleapis/androidpublisher/v3.dart' as androidpublisher;
 import 'package:http/http.dart' as http;
 
+import '../upload/stall_timeout_client.dart';
 import 'play_store_auth.dart';
 
 /// A Play Console track a release can be on.
@@ -25,9 +26,13 @@ abstract final class PlayEdit {
     required String saJsonPath,
     required String packageName,
     Future<void> Function(String message)? log,
+    Duration stallTimeout = StallTimeoutClient.defaultIdle,
     bool commit = true,
   }) async {
-    final http.Client client = await auth.createClient(saJsonPath: saJsonPath);
+    final http.Client client = StallTimeoutClient(
+      await auth.createClient(saJsonPath: saJsonPath),
+      idle: stallTimeout,
+    );
     try {
       final api = androidpublisher.AndroidPublisherApi(client);
       await log?.call('Play Store: creating edit for $packageName');

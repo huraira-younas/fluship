@@ -51,6 +51,11 @@ class PipelineBloc(
   final _stepEndMarks = <String?>[];
 
   var _cancelRequested = false;
+
+  /// Set from the first line of [_onRunPipeline] until it returns. The state
+  /// only turns `running` after the profile is saved, so a second click in
+  /// that gap would otherwise start a second run.
+  var _starting = false;
   int? _runningIndex;
   String? _sessionId;
 
@@ -65,8 +70,19 @@ class PipelineBloc(
     Emitter<PipelineState> emit,
     RunPipeline event,
   ) async {
-    if (state.isRunning) return;
+    if (state.isRunning || _starting) return;
+    _starting = true;
+    try {
+      await _runPipeline(emit, event);
+    } finally {
+      _starting = false;
+    }
+  }
 
+  Future<void> _runPipeline(
+    Emitter<PipelineState> emit,
+    RunPipeline event,
+  ) async {
     _cancelRequested = false;
 
     await _configSource.persistActiveProfile();
@@ -100,7 +116,6 @@ class PipelineBloc(
     var summaryMessage = 'Pipeline completed successfully.';
     var runStatus = PipelineRunStatus.completed;
     final startedAt = DateTime.now();
-    DistributionContext? cachedDC;
     var hadStepFailures = false;
     String? failureMessage;
     String? savedLogPath;
@@ -112,6 +127,9 @@ class PipelineBloc(
     final artifacts = PipelineRunArtifacts(
       startedAt: carry?.builtAfter ?? startedAt,
     )..addAll(carry?.artifacts ?? const []);
+    // This run's own output folder. A resume keeps the first run's start,
+    // so its files land beside the ones it already collected.
+    final runFolder = PipelineUtils.runFolderName(artifacts.startedAt);
     for (final MapEntry(:key, :value) in (carry?.links ?? const {}).entries) {
       artifacts.addLink(key, value);
     }
@@ -126,6 +144,7 @@ class PipelineBloc(
         projectName: projectName,
         buildNumber: buildNumber,
         version: version,
+        run: runFolder,
       );
 
       final contextFinishedAt = DateTime.now();
@@ -156,12 +175,9 @@ class PipelineBloc(
       );
     }
 
-    Future<DistributionContext> distributionContextProvider() async {
-      if (cachedDC != null) return cachedDC!;
-
-      cachedDC = await buildDistributionContext(logFilePath: '');
-      return cachedDC!;
-    }
+    // Built for each step, so its snapshot shows the steps finished so far.
+    Future<DistributionContext> distributionContextProvider() =>
+        buildDistributionContext(logFilePath: '');
 
     Future<DistributionContext> reportContextProvider() async {
       if (savedLogPath == null) {
@@ -173,6 +189,7 @@ class PipelineBloc(
               buildNumber: buildNumber,
               sessionId: sessionId,
               version: version,
+              run: runFolder,
             );
           } catch (_) {}
         }
@@ -238,7 +255,25 @@ class PipelineBloc(
       ),
     );
 
-    _sessionId = await _consolePort.createSession(projectRoot: projectRoot);
+    try {
+      _sessionId = await _consolePort.createSession(projectRoot: projectRoot);
+    } catch (e) {
+      // Without a shell nothing can run. End the run here, or it stays
+      // "running" and blocks every later start.
+      _markRemainingSkipped(0, includeAlwaysRun: true);
+      emit(
+        state.copyWith(
+          error: CustomState(message: '$e', title: 'RunPipeline'),
+          steps: List<PipelineStepView>.of(_stepViews),
+          summaryMessage: 'Could not start the shell: $e',
+          finishedAt: DateTime.now(),
+          clearActiveStepIndex: true,
+          canResume: _resume != null,
+          runStatus: .failed,
+        ),
+      );
+      return;
+    }
     _uploadGate.reset();
     await _consolePort.logLine(
       text: PipelineLogCopy.started(
@@ -358,6 +393,7 @@ class PipelineBloc(
             buildNumber: buildNumber,
             sessionId: sessionId,
             version: version,
+            run: runFolder,
           );
         } catch (_) {}
       }
@@ -406,6 +442,7 @@ class PipelineBloc(
           projectName: projectName,
           buildNumber: buildNumber,
           version: version,
+          run: runFolder,
         ),
         project: configState.activeProject ?? projectName,
         releaseNotes: configState.distribution.releaseNotes,
@@ -451,6 +488,7 @@ class PipelineBloc(
     required String buildNumber,
     required String sessionId,
     required String version,
+    required String run,
   }) async {
     final lines = _consolePort.sessionLines(sessionId);
     if (lines.isEmpty) return null;
@@ -460,12 +498,14 @@ class PipelineBloc(
       buildNumber: buildNumber,
       version: version,
       lines: lines,
+      run: run,
     );
 
     final relativePath = pipelineLogRelativePath(
       projectName: projectName,
       buildNumber: buildNumber,
       version: version,
+      run: run,
     );
 
     await _consolePort.logLine(
@@ -589,7 +629,36 @@ class PipelineBloc(
       );
     }
 
+    if (!await _waitBefore(step, sessionId: sessionId)) {
+      return const PipelineStepResult(success: false, wasCancelled: true);
+    }
     return _executor.executeInternal(step);
+  }
+
+  /// Waits out [CommandStep.waitBefore]. Internal steps can't be interrupted
+  /// once they start, so this is where Cancel can still stop one. Returns
+  /// false when the run was cancelled.
+  Future<bool> _waitBefore(CommandStep step, {String? sessionId}) async {
+    final wait = step.waitBefore;
+    if (wait <= Duration.zero) return true;
+
+    if (sessionId != null) {
+      await _consolePort.logLine(
+        text:
+            '${step.name} runs in ${wait.inSeconds} s. Cancel the release to '
+            'stop it.',
+        sessionId: sessionId,
+        stream: .system,
+        kind: .warn,
+      );
+    }
+
+    final end = DateTime.now().add(wait);
+    while (DateTime.now().isBefore(end)) {
+      if (_cancelRequested || isClosed) return false;
+      await Future.pause(const Duration(milliseconds: 200));
+    }
+    return !_cancelRequested && !isClosed;
   }
 
   PipelineStepResult _mapShellResult(ShellRunResult result) {

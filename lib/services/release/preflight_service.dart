@@ -6,6 +6,7 @@ import 'package:fluship/services/pipeline/pipeline.dart';
 import 'package:path/path.dart' as p;
 
 import 'dart:io' show File, Process, ProcessResult;
+import 'dart:async' show TimeoutException;
 
 enum PreflightLevel { ok, warn, fail }
 
@@ -39,7 +40,11 @@ final class PreflightService({
   final GitRunner _git = git ?? _runGit;
 
   static Future<ProcessResult> _runGit(List<String> args, String dir) =>
-      Process.run('git', args, workingDirectory: dir);
+      Process.run(
+        'git',
+        args,
+        workingDirectory: dir,
+      ).timeout(const Duration(seconds: 20));
 
   Future<List<PreflightCheck>> run(
     ConfigState state, {
@@ -75,7 +80,23 @@ final class PreflightService({
     required bool required,
   }) async {
     final root = state.projectRoot;
-    final branch = await _git(['rev-parse', '--abbrev-ref', 'HEAD'], root);
+    final ProcessResult branch;
+    final ProcessResult status;
+    try {
+      branch = await _git(['rev-parse', '--abbrev-ref', 'HEAD'], root);
+      status = await _git(['status', '--porcelain'], root);
+    } on Exception catch (e) {
+      // git missing from PATH, or a git call that never returns.
+      return [
+        PreflightCheck(
+          detail: e is TimeoutException
+              ? 'git did not answer in time.'
+              : 'git could not run. Is it installed and on PATH?',
+          level: required ? .fail : .warn,
+          label: 'Git',
+        ),
+      ];
+    }
     if (branch.exitCode != 0) {
       return [
         if (required)
@@ -90,7 +111,6 @@ final class PreflightService({
     }
 
     final current = '${branch.stdout}'.trim();
-    final status = await _git(['status', '--porcelain'], root);
     final changed = '${status.stdout}'
         .split('\n')
         .where((line) => line.trim().isNotEmpty)

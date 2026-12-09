@@ -6,12 +6,13 @@ class const PubspecParser() {
     String? versionLine;
 
     for (final raw in content.split('\n')) {
+      if (_isNested(raw)) continue;
       final line = _stripInlineComment(raw).trim();
       if (line.isEmpty || line.startsWith('#')) continue;
 
-      if (line.startsWith('name:')) {
+      if (projectName == null && line.startsWith('name:')) {
         projectName = _stripQuotes(line.substring(5).trim());
-      } else if (line.startsWith('version:')) {
+      } else if (versionLine == null && line.startsWith('version:')) {
         versionLine = _stripQuotes(line.substring(8).trim());
       }
     }
@@ -41,7 +42,7 @@ class const PubspecParser() {
     );
   }
 
-  /// Replaces an existing `version:` line or inserts one after `name:`.
+  /// Replaces the top-level `version:` line or inserts one after `name:`.
   /// Uses the same line rules as [parse] so bump and read stay in sync.
   String bumpVersionLine(
     String content, {
@@ -53,20 +54,26 @@ class const PubspecParser() {
     var replaced = false;
 
     for (var i = 0; i < lines.length; i++) {
-      final stripped = _stripInlineComment(lines[i]).trim();
+      final raw = lines[i];
+      if (_isNested(raw)) continue;
+      final stripped = _stripInlineComment(raw).trim();
       if (!stripped.startsWith('version:')) continue;
 
-      final indent = lines[i].length - lines[i].trimLeft().length;
-      lines[i] = '${' ' * indent}$newLine';
+      // Keep the line's comment and its CRLF ending.
+      final hash = raw.indexOf('#');
+      final comment = hash == -1 ? '' : ' ${raw.substring(hash).trimRight()}';
+      lines[i] = '$newLine$comment${_lineEnd(raw)}';
       replaced = true;
       break;
     }
 
     if (!replaced) {
       for (var i = 0; i < lines.length; i++) {
-        final stripped = _stripInlineComment(lines[i]).trim();
+        final raw = lines[i];
+        if (_isNested(raw)) continue;
+        final stripped = _stripInlineComment(raw).trim();
         if (!stripped.startsWith('name:')) continue;
-        lines.insert(i + 1, newLine);
+        lines.insert(i + 1, '$newLine${_lineEnd(raw)}');
         replaced = true;
         break;
       }
@@ -80,6 +87,13 @@ class const PubspecParser() {
 
     return lines.join('\n');
   }
+
+  /// A line inside a block, such as a hosted dependency's `name:` or
+  /// `version:`. Only top-level keys describe the app.
+  static bool _isNested(String line) =>
+      line.startsWith(' ') || line.startsWith('\t');
+
+  static String _lineEnd(String line) => line.endsWith('\r') ? '\r' : '';
 
   static String _stripInlineComment(String line) {
     final index = line.indexOf('#');

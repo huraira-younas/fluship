@@ -1,5 +1,6 @@
 import 'package:fluship/features/console/models/console_line.dart';
 import 'package:fluship/features/console/utils/console_line_buffer.dart';
+import 'package:fluship/services/console/console_limits.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -50,21 +51,38 @@ void main() {
 
     test('trimLines caps output', () {
       final lines = List.generate(
-        2100,
+        ConsoleLimits.maxLinesPerSession + 100,
         (i) => ConsoleLine(stream: .stdout, text: '$i'),
       );
       final trimmed = ConsoleLineBuffer.trimLines(lines);
 
-      expect(trimmed.length, 2000);
+      expect(trimmed.length, ConsoleLimits.maxLinesPerSession);
       expect(trimmed.first.text, '100');
     });
 
-    test('limitText truncates long text', () {
-      final text = 'x' * 300000;
+    test('limitText truncates long text and keeps its end', () {
+      final text = '${'x' * 300000}END';
       final limited = ConsoleLineBuffer.limitText(text);
 
       expect(limited.length, lessThan(text.length));
       expect(limited, contains('[output truncated]'));
+      expect(limited, endsWith('END'));
+    });
+
+    test('mergeChunk splits output into lines', () {
+      final merged = ConsoleLineBuffer.mergeChunk(
+        chunk: 'one\ntwo\nthr',
+        stream: .stdout,
+        lines: const [],
+      );
+      final next = ConsoleLineBuffer.mergeChunk(
+        chunk: 'ee\n',
+        stream: .stdout,
+        lines: merged,
+      );
+
+      expect([for (final line in next) line.text], ['one', 'two', 'three']);
+      expect(next.every((line) => line.complete), isTrue);
     });
   });
 }

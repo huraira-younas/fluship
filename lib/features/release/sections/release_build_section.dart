@@ -1,4 +1,4 @@
-import 'dart:io' show Platform;
+import 'package:fluship/core/host_platform.dart';
 
 import 'package:fluship/features/config/bloc/config_context.dart';
 import 'package:fluship/features/config/bloc/config_bloc.dart';
@@ -61,7 +61,7 @@ class const ReleaseBuildSection({required final ConfigState state, super.key})
                 ),
               ],
             ),
-            if (Platform.isMacOS)
+            if (HostPlatform.isMacOS)
               ReleaseTile(
                 onChanged: (on) => context.updateConfig(
                   context.config.ios.copyWith(enabled: on),

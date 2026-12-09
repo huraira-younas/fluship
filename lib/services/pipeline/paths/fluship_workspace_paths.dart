@@ -23,16 +23,21 @@ class FlushipWorkspacePaths(
   }
 }
 
+/// Where one run's files go. [run] (from [PipelineUtils.runFolderName])
+/// keeps a rerun of the same version from overwriting the files an earlier
+/// run recorded in History.
 String pipelineOutputRelativePath({
   required String projectName,
   required String buildNumber,
   required String version,
+  String? run,
 }) {
   return p.posix.join(
     'outputs',
     PipelineUtils.sanitizeProjectFolderName(projectName),
     'v${PipelineUtils.sanitizePathSegment(version)}',
     PipelineUtils.sanitizePathSegment(buildNumber),
+    run,
   );
 }
 
@@ -41,6 +46,7 @@ String pipelineOutputDirectory({
   required String projectName,
   required String buildNumber,
   required String version,
+  String? run,
 }) {
   return p.join(
     flushipRoot,
@@ -48,5 +54,6 @@ String pipelineOutputDirectory({
     PipelineUtils.sanitizeProjectFolderName(projectName),
     'v${PipelineUtils.sanitizePathSegment(version)}',
     PipelineUtils.sanitizePathSegment(buildNumber),
+    run,
   );
 }

@@ -1,10 +1,12 @@
 import 'dart:io' show Platform, Process, ProcessException, ProcessResult;
 
+import 'package:fluship/core/host_platform.dart';
+
 import 'models/process_entry.dart';
 
 class const ProcessEnumerator() {
   bool get isSupported =>
-      Platform.isMacOS || Platform.isLinux || Platform.isWindows;
+      HostPlatform.isMacOS || HostPlatform.isLinux || HostPlatform.isWindows;
 
   Future<List<RawProcessRow>> listProcesses() async {
     if (!isSupported) return const [];
@@ -38,10 +40,11 @@ class const ProcessEnumerator() {
     ]);
   }
 
-  static final _unixWithMemory = RegExp(r'^(\d+)\s+(\d+)\s+(\d+)\s+(.*)$');
-  static final _unix = RegExp(r'^(\d+)\s+(\d+)\s+(.*)$');
+  static final _unixRow = RegExp(r'^(\d+)\s+(\d+)\s+(\d+)\s+(.*)$');
 
-  /// Parses `ps` rows of `pid ppid [rss] command`.
+  /// Parses `ps` rows of `pid ppid rss command`. [_listUnix] always asks for
+  /// rss, so a row without a command (a zombie) is skipped instead of read
+  /// as a process named after its memory size.
   static List<RawProcessRow> parseUnixOutput(String output) {
     final rows = <RawProcessRow>[];
 
@@ -49,8 +52,7 @@ class const ProcessEnumerator() {
       final trimmed = line.trim();
       if (trimmed.isEmpty) continue;
 
-      final withMemory = _unixWithMemory.firstMatch(trimmed);
-      final match = withMemory ?? _unix.firstMatch(trimmed);
+      final match = _unixRow.firstMatch(trimmed);
       if (match == null) continue;
 
       final pid = int.tryParse(match.group(1)!);
@@ -60,7 +62,7 @@ class const ProcessEnumerator() {
 
       rows.add(
         RawProcessRow(
-          memoryKb: withMemory == null ? null : int.tryParse(match.group(3)!),
+          memoryKb: int.tryParse(match.group(3)!),
           command: command,
           ppid: ppid,
           pid: pid,

@@ -1,5 +1,6 @@
 import 'package:path/path.dart' as p;
 
+import 'dart:convert' show latin1;
 import 'dart:io' show File, Platform, Process;
 
 /// How a Flutter project signs its Android release builds.
@@ -37,11 +38,73 @@ final class AndroidSigningService {
         : File(p.join(_android(project), 'app', 'build.gradle'));
   }
 
+  /// Reads `key=value` lines the way `java.util.Properties` does for the
+  /// files Fluship writes: escapes are decoded, and spaces after the value
+  /// are kept because Gradle keeps them.
   static Map<String, String> _read(String text) => {
-    for (final line in text.split('\n'))
-      if (line.indexOf('=') case final i when i > 0 && !line.startsWith('#'))
-        line.substring(0, i).trim(): line.substring(i + 1).trim(),
+    for (final raw in text.split('\n'))
+      if (raw.trimLeft() case final line
+          when !line.startsWith('#') && !line.startsWith('!'))
+        if (line.indexOf('=') case final i when i > 0)
+          line.substring(0, i).trim(): _unescape(
+            line.substring(i + 1).trimLeft().replaceFirst(_trailingCr, ''),
+          ),
   };
+
+  static final _trailingCr = RegExp(r'\r$');
+
+  /// Escapes [value] for a `.properties` file. Gradle reads the file as
+  /// Latin-1 and treats `\` as an escape, so a lone backslash would vanish
+  /// and a trailing one would join the next line.
+  static String _escapeProperty(String value) {
+    final out = StringBuffer();
+    for (final (index, rune) in value.runes.indexed) {
+      out.write(switch (rune) {
+        0x5C => r'\\',
+        0x0A => r'\n',
+        0x0D => r'\r',
+        0x09 => r'\t',
+        0x20 when index == 0 => r'\ ',
+        < 0x20 || > 0x7E => _unicode(rune),
+        _ => String.fromCharCode(rune),
+      });
+    }
+    return out.toString();
+  }
+
+  static String _unicode(int rune) => [
+    for (final unit in String.fromCharCode(rune).codeUnits)
+      '\\u${unit.toRadixString(16).padLeft(4, '0')}',
+  ].join();
+
+  static String _unescape(String value) {
+    if (!value.contains(r'\')) return value;
+    final out = StringBuffer();
+    for (var i = 0; i < value.length; i++) {
+      final char = value[i];
+      if (char != r'\' || i + 1 >= value.length) {
+        out.write(char);
+        continue;
+      }
+      final next = value[++i];
+      if (next == 'u' && i + 4 < value.length) {
+        final code = int.tryParse(value.substring(i + 1, i + 5), radix: 16);
+        if (code != null) {
+          out.writeCharCode(code);
+          i += 4;
+          continue;
+        }
+      }
+      out.write(switch (next) {
+        'n' => '\n',
+        'r' => '\r',
+        't' => '\t',
+        'f' => '\f',
+        _ => next,
+      });
+    }
+    return out.toString();
+  }
 
   /// Gradle resolves `storeFile` against `android/app`.
   static String _resolve(String project, String storeFile) =>
@@ -68,7 +131,9 @@ final class AndroidSigningService {
     );
     if (!await properties.exists()) return base;
 
-    final values = _read(await properties.readAsString());
+    // Gradle loads key.properties with java.util.Properties, which reads
+    // ISO-8859-1. Reading it the same way also never fails on odd bytes.
+    final values = _read(await properties.readAsString(encoding: latin1));
     final store = values['storeFile'];
     final keystore = store == null || store.isEmpty
         ? null
@@ -106,10 +171,10 @@ final class AndroidSigningService {
         : keystorePath;
 
     await _properties(project).writeAsString(
-      'storePassword=$storePassword\n'
-      'keyPassword=$keyPassword\n'
-      'keyAlias=$alias\n'
-      'storeFile=${storeFile.replaceAll(r'\', '/')}\n',
+      'storePassword=${_escapeProperty(storePassword)}\n'
+      'keyPassword=${_escapeProperty(keyPassword)}\n'
+      'keyAlias=${_escapeProperty(alias)}\n'
+      'storeFile=${_escapeProperty(storeFile.replaceAll(r'\', '/'))}\n',
     );
   }
 
@@ -127,8 +192,8 @@ final class AndroidSigningService {
     }
 
     final dname = [
-      'CN=${_escape(commonName)}',
-      if (organization.trim().isNotEmpty) 'O=${_escape(organization)}',
+      'CN=${_escapeDn(commonName)}',
+      if (organization.trim().isNotEmpty) 'O=${_escapeDn(organization)}',
     ].join(', ');
     final result = await Process.run(await _keytool(), [
       '-genkeypair',
@@ -166,7 +231,9 @@ final class AndroidSigningService {
 
   /// SHA-1 and SHA-256 of the upload key, for Firebase and Google sign-in.
   Future<({String sha1, String sha256})> fingerprints(String project) async {
-    final values = _read(await _properties(project).readAsString());
+    final values = _read(
+      await _properties(project).readAsString(encoding: latin1),
+    );
     final store = values['storeFile'] ?? '';
     final result = await Process.run(await _keytool(), [
       '-list',
@@ -253,7 +320,7 @@ buildTypes {
 }
 ''';
 
-  static String _escape(String value) => value.trim().replaceAll(',', r'\,');
+  static String _escapeDn(String value) => value.trim().replaceAll(',', r'\,');
 
   /// keytool from JAVA_HOME or Android Studio's bundled JDK, else the PATH.
   static Future<String> _keytool() async {

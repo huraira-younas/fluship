@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('GitStepBuilder', () {
-    test('commit builds git add and commit command that ignores errors', () {
+    test('commit stages, skips a clean tree and quotes the message', () {
       final step = GitStepBuilder.commit(
         name: 'Pre-Commit',
         message: '1.0.0 cleanup',
@@ -15,34 +15,36 @@ void main() {
       expect(step.name, 'Pre-Commit');
       expect(
         step.command,
-        '(git add . && git commit -m "1.0.0 cleanup") || true',
+        "git add . && (git diff --cached --quiet || "
+        "git commit -m '1.0.0 cleanup')",
       );
       expect(step.isInternal, isFalse);
     });
 
-    test('pull builds git pull command that ignores errors', () {
-      final step = GitStepBuilder.pull(branch: 'develop', name: 'Pre-Pull');
+    test('commit keeps quotes and shell characters in the message', () {
+      final step = GitStepBuilder.commit(message: 'Fix "login" it\'s \$HOME');
 
-      expect(step.name, 'Pre-Pull');
-      expect(step.command, '(git pull origin develop) || true');
+      expect(step.command, endsWith("-m 'Fix \"login\" it'\\''s \$HOME')"));
     });
 
-    test('push builds git push command that ignores errors', () {
-      final step = GitStepBuilder.push(branch: 'main', name: 'Post-Push');
+    test('pull and push are not forced to succeed', () {
+      final pull = GitStepBuilder.pull(branch: 'develop', name: 'Pre-Pull');
+      final push = GitStepBuilder.push(branch: 'main', name: 'Post-Push');
 
-      expect(step.name, 'Post-Push');
-      expect(step.command, '(git push origin main) || true');
+      expect(pull.name, 'Pre-Pull');
+      expect(pull.command, "git pull origin 'develop'");
+      expect(push.name, 'Post-Push');
+      expect(push.command, "git push origin 'main'");
     });
 
-    test('tag pushes the tag only when asked', () {
-      expect(
-        GitStepBuilder.tag(tag: 'v1.4.2+17', push: false).command,
-        '(git tag -a "v1.4.2+17" -m "Release v1.4.2+17") || true',
-      );
+    test('tag keeps an existing tag and pushes only when asked', () {
+      const create =
+          "(git rev-parse -q --verify 'refs/tags/v1.4.2+17' || "
+          "git tag -a 'v1.4.2+17' -m 'Release v1.4.2+17')";
+      expect(GitStepBuilder.tag(tag: 'v1.4.2+17', push: false).command, create);
       expect(
         GitStepBuilder.tag(tag: 'v1.4.2+17', push: true).command,
-        '(git tag -a "v1.4.2+17" -m "Release v1.4.2+17" '
-        '&& git push origin "v1.4.2+17") || true',
+        "$create && git push origin 'v1.4.2+17'",
       );
     });
   });

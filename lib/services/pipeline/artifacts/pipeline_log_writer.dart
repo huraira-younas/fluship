@@ -12,6 +12,7 @@ abstract interface class PipelineLogWriter {
     required String projectName,
     required String buildNumber,
     required String version,
+    String? run,
   });
 }
 
@@ -25,6 +26,7 @@ class FilePipelineLogWriter(final FlushipWorkspacePaths _workspacePaths)
     required String projectName,
     required String buildNumber,
     required String version,
+    String? run,
   }) async {
     final flushipRoot = await _workspacePaths.resolveRoot();
     final outputDir = Directory(
@@ -33,6 +35,7 @@ class FilePipelineLogWriter(final FlushipWorkspacePaths _workspacePaths)
         projectName: projectName,
         buildNumber: buildNumber,
         version: version,
+        run: run,
       ),
     );
     await outputDir.create(recursive: true);
@@ -48,12 +51,14 @@ String pipelineLogRelativePath({
   required String projectName,
   required String buildNumber,
   required String version,
+  String? run,
 }) {
   return p.posix.join(
     pipelineOutputRelativePath(
       projectName: projectName,
       buildNumber: buildNumber,
       version: version,
+      run: run,
     ),
     FilePipelineLogWriter.pipelineLogFileName,
   );

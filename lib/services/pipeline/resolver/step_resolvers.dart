@@ -1,6 +1,7 @@
-import 'dart:io' show Platform;
+import 'package:fluship/core/host_platform.dart';
 
 import 'package:fluship/services/project_service.dart/flutter_project_service.dart';
+import 'package:fluship/services/system/power_service.dart';
 import 'package:fluship/services/file_revealer.dart';
 import 'package:fluship/services/distribution/contracts/distribution_handler.dart';
 import 'package:fluship/services/distribution/contracts/distribution_context.dart';
@@ -10,6 +11,7 @@ import 'package:fluship/shared/models/post_build_config.dart';
 
 import '../artifacts/pipeline_run_artifacts.dart';
 import '../paths/fluship_workspace_paths.dart';
+import '../utils/pipeline_utils.dart';
 import '../artifacts/artifact_collector.dart';
 import 'distribution_step_kind.dart';
 import 'config_state_context.dart';
@@ -158,7 +160,7 @@ List<CommandStep> resolveIos(
   ConfigState state, {
   required PipelineRunArtifacts artifacts,
 }) {
-  if (!Platform.isMacOS || !state.ios.enabled) return const [];
+  if (!HostPlatform.isMacOS || !state.ios.enabled) return const [];
 
   final ios = state.ios;
   return [
@@ -315,7 +317,10 @@ List<CommandStep> resolveWhatsApp(
   ];
 }
 
-List<CommandStep> resolvePostBuild(ConfigState state) {
+List<CommandStep> resolvePostBuild(
+  ConfigState state, {
+  PipelineRunArtifacts? artifacts,
+}) {
   if (!state.postBuild.enabled) return const [];
 
   final postBuild = state.postBuild;
@@ -328,6 +333,9 @@ List<CommandStep> resolvePostBuild(ConfigState state) {
         id: .openOutputs,
         onExecute: () async {
           final outputDir = pipelineOutputDirectory(
+            run: artifacts == null
+                ? null
+                : PipelineUtils.runFolderName(artifacts.startedAt),
             flushipRoot: state.appInfo.flushipWorkspacePath ?? '',
             projectName: state.appInfo.appName ?? 'unknown',
             buildNumber: state.buildNumber,
@@ -337,10 +345,12 @@ List<CommandStep> resolvePostBuild(ConfigState state) {
           await FileRevealer.reveal(outputDir);
         },
       ),
-    if (postBuild.powerConfig != null)
+    if (postBuild.powerConfig case final power?)
       CommandStep(
-        description: _powerStepDescription(postBuild.powerConfig!.action),
-        command: 'power ${postBuild.powerConfig!.action.name}',
+        onExecute: () => PowerService.run(power.action),
+        description: _powerStepDescription(power.action),
+        command: 'power: ${power.action.name}',
+        waitBefore: power.delay,
         name: 'Power',
         id: .power,
       ),
@@ -376,6 +386,7 @@ CommandStep _collectArtifactStep(
     id: id,
     onExecute: () async {
       final outputDir = pipelineOutputDirectory(
+        run: PipelineUtils.runFolderName(artifacts.startedAt),
         flushipRoot: state.appInfo.flushipWorkspacePath ?? '',
         projectName: state.appInfo.appName ?? 'unknown',
         buildNumber: state.buildNumber,

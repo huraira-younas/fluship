@@ -4,6 +4,7 @@ import 'package:path/path.dart' as p;
 
 import 'dart:io' show File;
 
+import '../upload/stall_timeout_client.dart';
 import '../upload/counted_upload.dart';
 import 'drive_upload_outcome.dart';
 import 'drive_auth.dart';
@@ -21,8 +22,12 @@ abstract interface class DriveUploader {
   });
 }
 
-class const GoogleDriveUploader({DriveAuthClientFactory? authFactory})
-    implements DriveUploader {
+class const GoogleDriveUploader({
+  DriveAuthClientFactory? authFactory,
+
+  /// How long the network may stay silent before the upload fails.
+  final Duration stallTimeout = StallTimeoutClient.defaultIdle,
+}) implements DriveUploader {
   static const _folderMime = 'application/vnd.google-apps.folder';
 
   final DriveAuthClientFactory _authFactory =
@@ -48,9 +53,12 @@ class const GoogleDriveUploader({DriveAuthClientFactory? authFactory})
       throw StateError('None of this run\'s artifacts exist on disk.');
     }
 
-    final client = await _authFactory.createClient(
-      tokenJsonPath: driveConfig.tokenJson,
-      oauthJsonPath: oauthPath,
+    final client = StallTimeoutClient(
+      await _authFactory.createClient(
+        tokenJsonPath: driveConfig.tokenJson,
+        oauthJsonPath: oauthPath,
+      ),
+      idle: stallTimeout,
     );
 
     try {
@@ -58,10 +66,8 @@ class const GoogleDriveUploader({DriveAuthClientFactory? authFactory})
       final parentId = driveConfig.folderId?.trim();
       final api = drive.DriveApi(client);
 
-      if (parentId != null && parentId.isNotEmpty) {
-        await _trashExistingFolder(api, parentId: parentId, name: folderName);
-      }
-
+      // Always a new folder. Replacing an earlier one of the same version
+      // would break the links its run left in History and in emails.
       final folder = await api.files.create(
         drive.File()
           ..name = folderName
@@ -129,31 +135,4 @@ class const GoogleDriveUploader({DriveAuthClientFactory? authFactory})
     files.sort((a, b) => p.basename(a.path).compareTo(p.basename(b.path)));
     return files;
   }
-
-  Future<void> _trashExistingFolder(
-    drive.DriveApi api, {
-    required String parentId,
-    required String name,
-  }) async {
-    final query =
-        "name = '${_escapeQuery(name)}' "
-        "and mimeType = '$_folderMime' "
-        "and '$parentId' in parents "
-        "and trashed = false";
-
-    final existing = await api.files.list(
-      $fields: 'files(id)',
-      spaces: 'drive',
-      q: query,
-    );
-
-    for (final file in existing.files ?? const []) {
-      final id = file.id;
-      if (id != null && id.isNotEmpty) {
-        await api.files.update(drive.File()..trashed = true, id);
-      }
-    }
-  }
-
-  String _escapeQuery(String value) => value.replaceAll("'", r"\'");
 }

@@ -1,4 +1,4 @@
-import 'dart:async' show Completer, StreamSubscription;
+import 'dart:async' show Completer, StreamSubscription, unawaited;
 import 'dart:io' show Directory, Process;
 import 'dart:convert' show utf8;
 
@@ -84,6 +84,26 @@ abstract base class BaseShellRunner({
           cancelOnError: false,
           _handleStderrChunk,
         );
+
+    unawaited(process.exitCode.then((code) => _onShellExited(process, code)));
+  }
+
+  /// The shell ended on its own, for example after `exit` in the Terminal.
+  /// The end marker will never come, so finish the running command with the
+  /// shell's exit code. The next command starts a new shell.
+  Future<void> _onShellExited(Process process, int exitCode) async {
+    // Cancel and dispose clear [_process] before they end the shell.
+    if (!identical(_process, process)) return;
+    _process = null;
+
+    await _stdoutSub?.cancel();
+    await _stderrSub?.cancel();
+    _stdoutSub = null;
+    _stderrSub = null;
+
+    _completeRun(
+      ShellRunResult(exitCode: exitCode, wasCancelled: false, cwd: _lastCwd),
+    );
   }
 
   void _handleStdoutChunk(String chunk) {

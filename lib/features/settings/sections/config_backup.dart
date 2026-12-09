@@ -12,7 +12,10 @@ import 'package:material_ui/material_ui.dart';
 
 import 'dart:io' show File;
 
-class const ConfigBackup({super.key}) extends StatelessWidget {
+/// Export, and import when [allowImport] is set. Import only belongs on a
+/// screen with a Save Profile button: the import stays unsaved until then.
+class const ConfigBackup({super.key, final bool allowImport = true})
+    extends StatelessWidget {
   Future<void> _export() async {
     final bloc = getIt<ConfigBloc>();
     final json = bloc.exportConfig();
@@ -77,17 +80,20 @@ class const ConfigBackup({super.key}) extends StatelessWidget {
   Widget build(BuildContext context) {
     return AppCard(
       title: 'Config Backup',
-      description: 'Export your pipeline config as JSON or import a previously saved one.',
+      description: allowImport
+          ? 'Export your pipeline config as JSON or import a previously saved one.'
+          : 'Export your pipeline config as JSON. Import one from Add project.',
       spacing: 15,
       children: [
         Row(
           spacing: 10,
           children: [
             AppButton.outline(label: 'Export', onPressed: _export),
-            AppButton.outline(
-              onPressed: () => _import(context),
-              label: 'Import',
-            ),
+            if (allowImport)
+              AppButton.outline(
+                onPressed: () => _import(context),
+                label: 'Import',
+              ),
           ],
         ),
       ],

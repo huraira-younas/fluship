@@ -29,6 +29,7 @@ class ProcessManagerBloc({
   final ProcessKiller _killer = killer ?? const ProcessKiller();
 
   Timer? _refreshTimer;
+  var _visibilityGeneration = 0;
   String _projectRoot = '';
 
   @override
@@ -60,16 +61,20 @@ class ProcessManagerBloc({
     Emitter<ProcessManagerState> emit,
     ProcessManagerVisibilityChanged event,
   ) async {
+    // Show and hide events can overlap while a refresh is awaited. Only the
+    // latest one may start the timer, so a hidden tab never keeps polling.
+    final generation = ++_visibilityGeneration;
     _refreshTimer?.cancel();
     _refreshTimer = null;
+    if (!event.isVisible) return;
 
-    if (event.isVisible) {
-      await _refresh(emit);
-      _refreshTimer = Timer.periodic(
-        const Duration(seconds: 2),
-        (_) => add(const ProcessManagerRefreshed()),
-      );
-    }
+    await _refresh(emit);
+    if (isClosed || generation != _visibilityGeneration) return;
+
+    _refreshTimer?.cancel();
+    _refreshTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+      if (!isClosed) add(const ProcessManagerRefreshed());
+    });
   }
 
   Future<void> _onShowAllToggled(

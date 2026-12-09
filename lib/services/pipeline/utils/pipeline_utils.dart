@@ -43,6 +43,16 @@ class PipelineUtils {
         .replaceAll(_folderEdges, '');
   }
 
+  /// A folder name for the run that started at [startedAt], such as
+  /// `20261209-174205`. A resumed run keeps the first start, so its files
+  /// stay together.
+  static String runFolderName(DateTime startedAt) {
+    String two(int value) => value.toString().padLeft(2, '0');
+    final t = startedAt;
+    return '${t.year}${two(t.month)}${two(t.day)}-'
+        '${two(t.hour)}${two(t.minute)}${two(t.second)}';
+  }
+
   static String sanitizePathSegment(String value) {
     final trimmed = value.trim();
     if (trimmed.isEmpty) return 'unknown';

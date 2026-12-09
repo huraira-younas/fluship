@@ -53,7 +53,10 @@ class const SettingsScreen({super.key}) extends StatelessWidget {
             ...switch (tab) {
               .project => [
                 const ProfileCard(),
-                if (hasProject) ...const [ProjectPaths(), ConfigBackup()],
+                if (hasProject) ...const [
+                  ProjectPaths(),
+                  ConfigBackup(allowImport: false),
+                ],
               ],
               .integrations => const [IntegrationsSection()],
               .testers => const [TestersSection()],

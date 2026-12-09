@@ -1,4 +1,6 @@
-import 'dart:io' show Platform, Process, ProcessSignal;
+import 'dart:io' show Process, ProcessSignal;
+
+import 'package:fluship/core/host_platform.dart';
 
 class const ProcessKillResult({
   required final bool success,
@@ -48,5 +50,5 @@ class const ProcessKiller() {
   }
 
   static bool get isSupported =>
-      Platform.isMacOS || Platform.isLinux || Platform.isWindows;
+      HostPlatform.isMacOS || HostPlatform.isLinux || HostPlatform.isWindows;
 }

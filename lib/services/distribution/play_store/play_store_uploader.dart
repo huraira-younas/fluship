@@ -6,6 +6,7 @@ import 'dart:io' show File;
 
 import '../contracts/distribution_logger.dart';
 import '../models/distribution_result.dart';
+import '../upload/stall_timeout_client.dart';
 import '../upload/counted_upload.dart';
 import 'play_store_auth.dart';
 import 'play_edit.dart';
@@ -24,6 +25,9 @@ abstract interface class PlayStoreUploader {
 
 class const GooglePlayPublisherUploader({
   PlayStoreAuthClientFactory? authFactory,
+
+  /// How long the network may stay silent before the upload fails.
+  final Duration stallTimeout = StallTimeoutClient.defaultIdle,
 }) implements PlayStoreUploader {
   final PlayStoreAuthClientFactory _authFactory =
       authFactory ?? const GooglePlayAuthClientFactory();
@@ -46,6 +50,7 @@ class const GooglePlayPublisherUploader({
     return PlayEdit.run(
       log: (message) => _log(logger, message),
       packageName: packageName,
+      stallTimeout: stallTimeout,
       saJsonPath: saJsonPath,
       auth: _authFactory,
       (api, editId) async {

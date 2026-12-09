@@ -4,7 +4,12 @@ import 'dart:convert' show jsonEncode;
 
 typedef SlackPoster = Future<void> Function(Uri url, String body);
 
-class const SlackNotifier({final SlackPoster? post}) {
+class const SlackNotifier({
+  final SlackPoster? post,
+
+  /// A webhook that never answers must not hold the step that sent it.
+  final Duration timeout = const Duration(seconds: 20),
+}) {
   static String statusFromNames(Iterable<String> names) {
     final submittedTo = [
       for (final name in names)
@@ -47,14 +52,12 @@ class const SlackNotifier({final SlackPoster? post}) {
     final encoded = jsonEncode(body);
     final poster = post;
     if (poster != null) {
-      await poster(url, encoded);
+      await poster(url, encoded).timeout(timeout);
       return;
     }
-    final response = await http.post(
-      headers: {'Content-Type': 'application/json'},
-      body: encoded,
-      url,
-    );
+    final response = await http
+        .post(headers: {'Content-Type': 'application/json'}, body: encoded, url)
+        .timeout(timeout);
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw StateError('Slack webhook failed (${response.statusCode}).');
     }

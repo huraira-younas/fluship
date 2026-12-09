@@ -329,6 +329,22 @@ class ConsoleBloc({required final IConsoleSessionPool _pool})
     LogPipelineLine event,
   ) async {
     if (!_isSessionActive(event.sessionId)) return;
+
+    // While a command runs, its output collects in a buffer that replaces the
+    // session's lines on each flush. Add the line there too, or the next
+    // flush drops it.
+    if (_pendingLines[event.sessionId] case final pending?) {
+      final next = ConsoleLineBuffer.appendLine(
+        stream: event.stream,
+        kind: event.kind,
+        text: event.text,
+        lines: pending,
+      );
+      pending
+        ..clear()
+        ..addAll(next);
+    }
+
     _updateSession(
       emit: emit,
       sessionId: event.sessionId,

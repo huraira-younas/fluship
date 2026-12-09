@@ -1,6 +1,7 @@
 import 'package:fluship/shared/models/distribution/distribution_config.dart';
 import 'package:path/path.dart' as p;
 
+import 'dart:async' show TimeoutException;
 import 'dart:convert' show LineSplitter, Utf8Decoder;
 import 'dart:io' show File, Process;
 
@@ -23,8 +24,20 @@ abstract interface class AppStoreUploader {
   });
 }
 
-class const ITmsTransporterUploader({final TransporterStarter? startProcess})
-    implements AppStoreUploader {
+class const ITmsTransporterUploader({
+  final TransporterStarter? startProcess,
+
+  /// Longest an upload may take before iTMSTransporter is stopped. An upload
+  /// step can't be cancelled, so a stuck transporter must end on its own.
+  final Duration timeout = const Duration(minutes: 60),
+}) implements AppStoreUploader {
+  /// Lines iTMSTransporter prints when the package was rejected, which it
+  /// can do while still exiting with 0.
+  static final _rejected = RegExp(
+    r'ERROR ITMS-|package\(s\) were not uploaded',
+    caseSensitive: false,
+  );
+
   @override
   Future<String> upload({
     required IosConfig appstore,
@@ -90,6 +103,7 @@ class const ITmsTransporterUploader({final TransporterStarter? startProcess})
     final process = await starter('xcrun', args);
     final stdoutTail = <String>[];
     final stderrTail = <String>[];
+    final errors = <String>[];
 
     Future<void> absorb(Stream<List<int>> stream, List<String> tail) async {
       await for (final line
@@ -99,6 +113,9 @@ class const ITmsTransporterUploader({final TransporterStarter? startProcess})
         final trimmed = line.trim();
         if (trimmed.isEmpty) continue;
         _keepTail(tail, trimmed);
+        if (_rejected.hasMatch(trimmed) && errors.length < 5) {
+          errors.add(trimmed);
+        }
 
         final percent = parseTransporterPercent(trimmed);
         onLine?.call(trimmed, percent);
@@ -112,11 +129,24 @@ class const ITmsTransporterUploader({final TransporterStarter? startProcess})
     }
 
     try {
-      await Future.wait([
-        absorb(process.stdout, stdoutTail),
-        absorb(process.stderr, stderrTail),
-      ]);
-      final exitCode = await process.exitCode;
+      final int exitCode;
+      try {
+        exitCode = await () async {
+          await Future.wait([
+            absorb(process.stdout, stdoutTail),
+            absorb(process.stderr, stderrTail),
+          ]);
+          return process.exitCode;
+        }().timeout(timeout);
+      } on TimeoutException {
+        throw StateError(
+          'iTMSTransporter did not finish within ${timeout.inMinutes} '
+          'minutes and was stopped.',
+        );
+      }
+      if (exitCode == 0 && errors.isNotEmpty) {
+        throw StateError(errors.join('\n'));
+      }
       if (exitCode != 0) {
         throw StateError(
           _failureDetail(

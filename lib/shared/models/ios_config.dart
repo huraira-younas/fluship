@@ -1,14 +1,13 @@
-import 'dart:io' show Platform;
-
+import 'package:fluship/core/host_platform.dart';
 import 'package:fluship/core/json_parser/exports.dart';
 
 import 'base_config.dart';
 
 final class IosConfigModel extends BaseConfig {
-  // In-body form: `Platform.isMacOS` keeps this constructor from being const,
+  // In-body form: `HostPlatform.isMacOS` keeps this constructor from being const,
   // and `prefer_const_constructors_in_immutables` misfires on a primary one.
   new({this.podClean = false, this.buildIpa = false, bool enabled = true})
-    : super(enabled: Platform.isMacOS ? enabled : false);
+    : super(enabled: HostPlatform.isMacOS ? enabled : false);
 
   final bool podClean;
   final bool buildIpa;

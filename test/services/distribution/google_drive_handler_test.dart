@@ -384,12 +384,13 @@ void main() {
     expect(driveUploader.uploadCalls, 1);
   });
 
-  test('returns failed when email client throws after upload', () async {
+  test('a failed email after an upload is a warning, not a failure', () async {
     emailClient.throwError = Exception('smtp down');
 
     final result = await handler.run(_context(snapshot: withArtifacts()));
 
-    expect(result.isFailed, isTrue);
+    // A failed step is uploaded again on resume, so the upload must count.
+    expect(result.isFailed, isFalse);
     expect(result.message, contains('smtp down'));
     expect(driveUploader.uploadCalls, 1);
   });

@@ -5,8 +5,8 @@ void main() {
   group('ProcessEnumerator.parseUnixOutput', () {
     test('parses ps rows', () {
       const output = '''
-  123  456 flutter build apk
-  789   12 /bin/sh
+  123  456  2048 flutter build apk
+  789   12   512 /bin/sh
 ''';
 
       final rows = ProcessEnumerator.parseUnixOutput(output);

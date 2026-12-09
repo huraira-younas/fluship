@@ -127,6 +127,7 @@ class FakePipelineLogWriter implements PipelineLogWriter {
     required String buildNumber,
     required List<ConsoleLine> lines,
     required String version,
+    String? run,
   }) async {
     lastProjectName = projectName;
     lastBuildNumber = buildNumber;

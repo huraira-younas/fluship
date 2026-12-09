@@ -19,8 +19,10 @@ import '../routes.dart';
 class const FileManagerScreen({super.key}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    return BlocProvider.value(
-      value: getIt<FileManagerBloc>()..add(const FileManagerInitialized()),
+    // The page owns its bloc, so popping it closes the bloc.
+    return BlocProvider(
+      create: (_) =>
+          getIt<FileManagerBloc>()..add(const FileManagerInitialized()),
       child: const _FileManagerView(),
     );
   }

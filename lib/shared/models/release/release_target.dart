@@ -1,5 +1,4 @@
-import 'dart:io' show Platform;
-
+import 'package:fluship/core/host_platform.dart';
 import 'package:fluship/shared/models/distribution/distribution_config.dart';
 import 'package:fluship/features/config/bloc/config_bloc.dart';
 import 'package:fluship/services/pipeline/pipeline.dart';
@@ -74,7 +73,7 @@ enum ReleaseChannel(
   static const notifiers = [email, whatsapp, slack];
 
   /// TestFlight uploads need Xcode, so they only run on macOS.
-  bool get isAvailable => this != .testFlight || Platform.isMacOS;
+  bool get isAvailable => this != .testFlight || HostPlatform.isMacOS;
 
   /// The build this channel uploads.
   ReleaseBuild? get needs => switch (this) {

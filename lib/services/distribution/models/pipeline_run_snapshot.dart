@@ -1,4 +1,5 @@
 import 'package:fluship/features/pipeline/models/pipeline_step_view.dart';
+import 'package:fluship/services/pipeline/resolver/pipeline_step_id.dart';
 import 'package:equatable/equatable.dart';
 
 class const PipelineRunSnapshot({
@@ -27,6 +28,10 @@ class const PipelineRunSnapshot({
     for (final path in collectedArtifacts)
       if (path.endsWith(extension)) path,
   ]..sort();
+
+  /// Whether the step [id] finished successfully in this run.
+  bool completed(PipelineStepId id) =>
+      steps.any((step) => step.id == id && step.status == .completed);
 
   String? artifactWithExtension(String extension) =>
       artifactsWithExtension(extension).firstOrNull;

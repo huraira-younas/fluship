@@ -8,6 +8,7 @@ import 'package:fluship/services/pipeline/pipeline.dart';
 import 'package:fluship/shared/widgets/app_button.dart';
 import 'package:fluship/shared/widgets/app_panel.dart';
 import 'package:fluship/shared/widgets/app_text.dart';
+import 'package:fluship/shared/widgets/app_toast.dart';
 import 'package:fluship/services/release/preflight_service.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:fluship/di/locator.dart';
@@ -164,6 +165,10 @@ class _ReleaseStartButtonState extends State<ReleaseStartButton> {
         builds: builds,
         steps: steps,
       );
+    } catch (e) {
+      // Without this the button just stops spinning and nothing happens.
+      AppToast.error('$e', title: 'Pre-flight checks failed');
+      return;
     } finally {
       if (mounted) setState(() => _checking = false);
     }

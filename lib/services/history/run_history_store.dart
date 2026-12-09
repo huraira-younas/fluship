@@ -30,6 +30,7 @@ final class FileRunHistoryStore(
   final FlushipWorkspacePaths _workspacePaths, {
   final int _keep = 50,
 }) implements RunHistoryStore {
+  static final _lineBreak = RegExp(r'[\r\n]');
   final _changes = StreamController<String>.broadcast();
 
   @override
@@ -42,7 +43,9 @@ final class FileRunHistoryStore(
     await dir.create(recursive: true);
 
     await _logFile(dir, record.id).writeAsString(
-      log.map((line) => line.text.replaceAll('\n', ' ')).join('\n'),
+      // One stored line per console line: the step ranges in the record
+      // count them. A `\r` would split a line when it is read back.
+      log.map((line) => line.text.replaceAll(_lineBreak, ' ')).join('\n'),
     );
     await _recordFile(
       dir,
@@ -79,7 +82,9 @@ final class FileRunHistoryStore(
     if (!await file.exists()) return const [];
 
     return [
-      for (final text in await file.readAsLines())
+      // Split on `\n` only, the way the log was written. Older logs can
+      // still hold a `\r` inside a line.
+      for (final text in (await file.readAsString()).split('\n'))
         ConsoleLine(
           kind: classifyConsoleLine(text),
           stream: .stdout,

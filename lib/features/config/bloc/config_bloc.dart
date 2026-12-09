@@ -303,14 +303,36 @@ class ConfigBloc(final ProjectProfilesStore _profilesStore)
     Map<String, dynamic> profile,
   ) async {
     var loaded = ConfigState.fromJson(profile);
-    loaded = await _refreshProjectInfo(loaded);
-
-    final resolvedProject = loaded.appInfo.projectName ?? projectName;
-    if (resolvedProject != projectName) {
-      await _profilesStore.renameProfile(
-        newProjectName: resolvedProject,
-        oldProjectName: projectName,
+    try {
+      loaded = await _refreshProjectInfo(loaded);
+    } on FlutterProjectException catch (e) {
+      // A moved or deleted project folder must not hide the other profiles.
+      // Keep the saved settings and say what to fix.
+      return loaded.copyWith(
+        error: CustomState(
+          message:
+              '${e.message}. Pick the folder again in Settings › Project, '
+              'or switch to another project.',
+          title: 'Project folder not found',
+        ),
+        projectNames: _profilesStore.projectNames,
+        activeProject: projectName,
+        loading: false,
       );
+    }
+
+    var resolvedProject = loaded.appInfo.projectName ?? projectName;
+    if (resolvedProject != projectName) {
+      if (_profilesStore.projectNames.contains(resolvedProject)) {
+        // Another profile already uses the pubspec name, such as a second
+        // checkout of the same app. Keep this profile under its own name.
+        resolvedProject = projectName;
+      } else {
+        await _profilesStore.renameProfile(
+          newProjectName: resolvedProject,
+          oldProjectName: projectName,
+        );
+      }
     }
 
     return loaded.copyWith(
@@ -345,6 +367,9 @@ class ConfigBloc(final ProjectProfilesStore _profilesStore)
   }
 
   Future<void> _persist(ConfigState config) async {
+    // An unsaved import is only kept once the user presses Save Profile.
+    if (config.pendingImport) return;
+
     final projectName = config.activeProject;
     if (projectName == null) return;
 

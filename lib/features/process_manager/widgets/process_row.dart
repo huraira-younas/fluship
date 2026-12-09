@@ -104,17 +104,20 @@ class const ProcessTableRow({
       subtitle: row.kindDescription,
       title: row.displayName,
       maxWidth: 640,
-      builder: (_) => Column(
-        crossAxisAlignment: .stretch,
-        spacing: ft.spacing.md,
-        mainAxisSize: .min,
-        children: [
-          AppText(
-            'PID ${row.pid} · parent ${row.ppid} · ${row.memoryLabel}',
-            color: ft.colors.textDim,
-          ),
-          AppText(row.command, variant: .code, selectable: true),
-        ],
+      // A command line can be thousands of characters long.
+      builder: (_) => SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: .stretch,
+          spacing: ft.spacing.md,
+          mainAxisSize: .min,
+          children: [
+            AppText(
+              'PID ${row.pid} · parent ${row.ppid} · ${row.memoryLabel}',
+              color: ft.colors.textDim,
+            ),
+            AppText(row.command, variant: .code, selectable: true),
+          ],
+        ),
       ),
       context,
     );

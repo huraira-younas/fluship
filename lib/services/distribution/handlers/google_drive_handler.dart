@@ -144,8 +144,15 @@ class const GoogleDriveHandler({
         'Uploaded to Drive and emailed ${recipients.length} recipient(s).',
       );
     } catch (error) {
-      return DistributionResult.failed(
-        'Uploaded to ${upload.link} but email failed: $error',
+      // The upload went through. Failing the step here would make a resume
+      // upload it again and replace the link, so report it as a warning.
+      await context.logger.logLine(
+        DistributionResult.failed(
+          'Google Drive: tester email failed: $error\n',
+        ),
+      );
+      return DistributionResult.success(
+        'Uploaded to ${upload.link}, but the tester email failed: $error',
       );
     }
   }
@@ -158,7 +165,6 @@ class const GoogleDriveHandler({
     if (slack == null || !slack.enabled || !slack.canSend) return;
 
     final snapshot = context.snapshot;
-    final config = context.config;
     final webhook = slack.webhookUrl?.trim() ?? '';
     if (webhook.isEmpty) return;
 
@@ -171,12 +177,11 @@ class const GoogleDriveHandler({
           version: snapshot.version,
           artifacts: upload.link,
           app: snapshot.appName,
+          // Only stores whose upload already finished. Drive runs before
+          // Play, so a Play upload that may still fail is not announced.
           status: SlackNotifier.statusLine(
-            playStore:
-                config.canSendToPlayStore &&
-                config.playstore?.distribution != null,
-            appStore:
-                config.canSendToAppStore && config.appstore?.enabled == true,
+            playStore: snapshot.completed(.distPlay),
+            appStore: snapshot.completed(.distAppStore),
           ),
         ),
       );

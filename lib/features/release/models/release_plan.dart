@@ -26,6 +26,7 @@ final class const ReleasePlan({
   required final List<ReleaseIssue> issues,
 }) extends Equatable {
   static final _version = RegExp(r'^\d+\.\d+\.\d+$');
+  static final _buildNumber = RegExp(r'^[1-9]\d*$');
 
   factory of(ConfigState state) {
     final steps = ConfigPipelineResolver.preview(state);
@@ -56,13 +57,20 @@ final class const ReleasePlan({
   @override
   List<Object?> get props => [steps, builds, channels, issues];
 
+  /// Digits only: `int.tryParse` also takes `+5` and `0x10`, which would
+  /// be written into pubspec.yaml as they are. Play caps it at 2100000000.
+  static bool _isBuildNumber(String value) {
+    if (!_buildNumber.hasMatch(value)) return false;
+    final number = int.tryParse(value);
+    return number != null && number <= 2100000000;
+  }
+
   static List<ReleaseIssue> _issuesFor(
     ConfigState state, {
     required bool hasBuilds,
   }) {
     final dist = state.distribution;
     final workspace = state.appInfo.flushipWorkspacePath ?? '';
-    final buildNumber = int.tryParse(state.buildNumber) ?? 0;
 
     return [
       if (state.projectRoot.trim().isEmpty || workspace.trim().isEmpty)
@@ -77,9 +85,11 @@ final class const ReleasePlan({
           message: 'Use a version like 1.2.3.',
           blocking: true,
         ),
-      if (buildNumber < 1)
+      if (!_isBuildNumber(state.buildNumber))
         const ReleaseIssue(
-          message: 'The build number must be a whole number above 0.',
+          message:
+              'The build number must be a whole number from 1 to '
+              '2100000000.',
           blocking: true,
         ),
       if (!hasBuilds)

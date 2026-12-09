@@ -112,8 +112,11 @@ class const _Banner({required final PipelineState state})
                 mainAxisSize: .min,
                 spacing: 8,
                 children: [
-                  Row(
-                    mainAxisSize: .min,
+                  // A Wrap, so a long upload label moves under the pill
+                  // instead of overflowing a narrow window.
+                  Wrap(
+                    crossAxisAlignment: .center,
+                    runSpacing: 6,
                     spacing: 10,
                     children: [
                       AppStatusPill(
