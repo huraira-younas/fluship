@@ -1,4 +1,5 @@
 import 'package:fluship/services/distribution/upload/pipeline_upload_progress.dart';
+import 'package:fluship/services/pipeline/resolver/pipeline_step_id.dart';
 import 'package:equatable/equatable.dart';
 
 enum PipelineRunStatus { idle, running, completed, failed, cancelled }
@@ -20,6 +21,7 @@ class const PipelineStepView({
   final DateTime? startedAt,
   final Duration? elapsed,
   final PipelineUploadProgress? upload,
+  final PipelineStepId? id,
 }) extends Equatable {
   bool get isTimingActive => status == .running && startedAt != null;
 
@@ -42,6 +44,7 @@ class const PipelineStepView({
       status: status ?? this.status,
       description: description,
       name: name ?? this.name,
+      id: id,
     );
   }
 
@@ -54,5 +57,6 @@ class const PipelineStepView({
     upload,
     status,
     name,
+    id,
   ];
 }

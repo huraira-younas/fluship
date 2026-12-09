@@ -23,20 +23,18 @@ class const PipelineStepRow({
     final ft = context.flushipTheme;
     final colors = ft.colors;
 
-    final isCancelled = step.status == .cancelled;
     final statusColor = step.status.color(colors);
     final isRunning = step.status == .running;
     final isSkipped = step.status == .skipped;
     final isFailed = step.status == .failed;
     final upload = step.upload;
 
-    final caption = isSkipped
-        ? 'Skipped, not run in this pipeline'
-        : isCancelled
-        ? 'Cancelled'
-        : isRunning && upload != null
-        ? upload.caption
-        : step.description;
+    final caption = switch (step.status) {
+      .skipped => 'Skipped, not run in this release',
+      .cancelled => 'Cancelled',
+      .running when upload != null => upload.caption,
+      _ => step.description,
+    };
 
     final background = switch (step.status) {
       .running || .pending when isActive => colors.consoleInner,
@@ -53,13 +51,12 @@ class const PipelineStepRow({
       decoration: BoxDecoration(
         borderRadius: .circular(ft.radius.btn),
         border: .all(
-          color: isActive
-              ? colors.accent.withValues(alpha: 0.45)
-              : isFailed
-              ? colors.danger.withValues(alpha: 0.35)
-              : isCancelled
-              ? colors.warn.withValues(alpha: 0.35)
-              : colors.consoleBorder.withValues(alpha: 0.45),
+          color: switch (step.status) {
+            _ when isActive => colors.accent.withValues(alpha: 0.45),
+            .failed => colors.danger.withValues(alpha: 0.35),
+            .cancelled => colors.warn.withValues(alpha: 0.35),
+            _ => colors.consoleBorder.withValues(alpha: 0.45),
+          },
         ),
         color: background,
       ),
@@ -87,7 +84,8 @@ class const PipelineStepRow({
                 size: .caption,
                 maxLines: 2,
               ),
-              if (isFailed && (step.errorMessage?.isNotEmpty ?? false))
+              if (step.errorMessage case final error?
+                  when isFailed && error.isNotEmpty)
                 Row(
                   crossAxisAlignment: .start,
                   spacing: 6,
@@ -98,7 +96,7 @@ class const PipelineStepRow({
                       size: 14,
                     ),
                     AppText(
-                      step.errorMessage!,
+                      error,
                       color: colors.danger,
                       variant: .custom,
                       size: .caption,

@@ -66,12 +66,16 @@ class const CancelCommand({super.onError, super.onSuccess})
   Map<String, dynamic> toJson() => {};
 }
 
-class const ClearConsole({super.onError, super.onSuccess})
-    extends ConsoleEvent {
+/// Clears [sessionId], or the active session when it is null.
+class const ClearConsole({
+  final String? sessionId,
+  super.onError,
+  super.onSuccess,
+}) extends ConsoleEvent {
   this : super(name: 'Clear_Console');
 
   @override
-  Map<String, dynamic> toJson() => {};
+  Map<String, dynamic> toJson() => {'sessionId': sessionId};
 }
 
 class const DisposeAllSessions({super.onError, super.onSuccess})

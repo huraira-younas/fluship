@@ -8,6 +8,7 @@ class const PipelineState({
   required final List<PipelineStepView> steps,
   final DateTime? finishedAt,
   final DateTime? startedAt,
+  final bool canResume = false,
   super.error,
 }) extends BaseBlocState {
   factory idle() => const PipelineState(
@@ -26,6 +27,7 @@ class const PipelineState({
     summaryMessage,
     finishedAt,
     startedAt,
+    canResume,
     runStatus,
     loading,
     steps,
@@ -44,6 +46,7 @@ class const PipelineState({
     DateTime? finishedAt,
     DateTime? startedAt,
     CustomState? error,
+    bool? canResume,
     bool? loading,
   }) {
     return PipelineState(
@@ -54,6 +57,7 @@ class const PipelineState({
       startedAt: clearStartedAt ? null : (startedAt ?? this.startedAt),
       summaryMessage: summaryMessage ?? this.summaryMessage,
       runStatus: runStatus ?? this.runStatus,
+      canResume: canResume ?? this.canResume,
       loading: loading ?? this.loading,
       steps: steps ?? this.steps,
       error: error,

@@ -17,16 +17,29 @@ void main() {
     await getIt.reset();
   });
 
-  testWidgets('App renders pipeline screen', (WidgetTester tester) async {
-    tester.view.physicalSize = const Size(1600, 900);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+  for (final (width, sidebarLabels) in [
+    (1600.0, true),
+    (1000.0, false),
+    (700.0, false),
+  ]) {
+    testWidgets('App shell renders at $width px wide', (tester) async {
+      tester.view.physicalSize = Size(width, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const App());
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(const App());
+      await tester.pumpAndSettle();
 
-    expect(find.text('Run Pipeline'), findsWidgets);
-    expect(find.text('Ready when you are'), findsOneWidget);
-  });
+      expect(find.text('No project yet'), findsOneWidget);
+      expect(
+        find.text('Release'),
+        sidebarLabels ? findsOneWidget : findsNothing,
+      );
+      expect(
+        find.byTooltip('Release'),
+        sidebarLabels ? findsNothing : findsOneWidget,
+      );
+    });
+  }
 }

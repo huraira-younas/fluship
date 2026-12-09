@@ -5,6 +5,7 @@ import 'base_config.dart';
 final class const PostGitModel({
   final bool postCommit = false,
   final bool postPush = false,
+  final bool tag = false,
   super.enabled = true,
   super.commitMessage,
   super.targetBranch,
@@ -16,11 +17,13 @@ final class const PostGitModel({
     bool? postCommit,
     bool? postPush,
     bool? enabled,
+    bool? tag,
   }) => PostGitModel(
     commitMessage: commitMessage ?? super.commitMessage,
     targetBranch: targetBranch ?? super.targetBranch,
     postCommit: postCommit ?? this.postCommit,
     postPush: postPush ?? this.postPush,
+    tag: tag ?? this.tag,
     enabled: enabled ?? this.enabled,
   );
 
@@ -31,6 +34,7 @@ final class const PostGitModel({
     return PostGitModel(
       postCommit: data.parse<bool>('post_commit', defaultValue: false),
       postPush: data.parse<bool>('post_push', defaultValue: false),
+      tag: data.parse<bool>('tag', defaultValue: false),
       enabled: data.parse<bool>('enabled', defaultValue: true),
       commitMessage: data.parse<String?>('commit_message'),
       targetBranch: data.parse<String?>('target_branch'),
@@ -43,6 +47,7 @@ final class const PostGitModel({
     'target_branch': targetBranch,
     'post_commit': postCommit,
     'post_push': postPush,
+    'tag': tag,
     'enabled': enabled,
   };
 
@@ -53,6 +58,7 @@ final class const PostGitModel({
     postCommit,
     postPush,
     enabled,
+    tag,
   ];
 
   @override

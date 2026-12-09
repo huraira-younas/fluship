@@ -4,6 +4,9 @@ import 'package:fluship/features/console/utils/console_line_classifier.dart';
 import 'package:fluship/services/console/models/shell_run_result.dart';
 import 'package:fluship/features/console/models/console_line.dart';
 import 'package:fluship/services/distribution/distribution.dart';
+import 'package:fluship/services/history/run_history_store.dart';
+import 'package:fluship/shared/models/history/run_record.dart';
+import 'package:fluship/services/history/run_log_index.dart';
 import 'package:fluship/services/pipeline/pipeline.dart';
 import 'package:fluship/core/base_bloc/base_bloc.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -21,6 +24,7 @@ class PipelineBloc(
   Map<DistributionStepKind, DistributionHandler>? distributions,
   required final PipelineConfigSource _configSource,
   required final PipelineConsolePort _consolePort,
+  final RunHistoryStore? _history,
   PipelineExecutor? executor,
 }) extends BaseBloc<PipelineEvent, PipelineState> {
   this : super(PipelineState.idle()) {
@@ -37,8 +41,14 @@ class PipelineBloc(
   /// Owned by the bloc rather than the run loop so that removing a step while
   /// the pipeline is running is not overwritten by the next step transition.
   var _commandSteps = const <CommandStep>[];
+
+  /// What the last failed or cancelled run finished, for [RunPipeline.resume].
+  _ResumePoint? _resume;
   final _uploadGate = UploadProgressGate();
   final _stepViews = <PipelineStepView>[];
+
+  /// The line each step logged when it ended, used to split the run log.
+  final _stepEndMarks = <String?>[];
 
   var _cancelRequested = false;
   int? _runningIndex;
@@ -95,7 +105,16 @@ class PipelineBloc(
     String? failureMessage;
     String? savedLogPath;
 
-    final artifacts = PipelineRunArtifacts(startedAt: startedAt);
+    final carry = event.resume && _resume?.project == configState.activeProject
+        ? _resume
+        : null;
+    // A resumed run keeps the first run's start, so its builds still collect.
+    final artifacts = PipelineRunArtifacts(
+      startedAt: carry?.builtAfter ?? startedAt,
+    )..addAll(carry?.artifacts ?? const []);
+    for (final MapEntry(:key, :value) in (carry?.links ?? const {}).entries) {
+      artifacts.addLink(key, value);
+    }
     final emailTheme = ReportHtmlTheme.fromCurrentTheme();
 
     Future<DistributionContext> buildDistributionContext({
@@ -194,9 +213,20 @@ class PipelineBloc(
             description: step.description,
             status: .pending,
             name: step.name,
+            id: step.id,
           ),
         ),
       );
+    _stepEndMarks
+      ..clear()
+      ..addAll(List.filled(commandSteps.length, null));
+    if (carry != null) {
+      for (final (index, step) in commandSteps.indexed) {
+        if (carry.done.contains(_ResumePoint.keyOf(step))) {
+          _stepViews[index] = _stepViews[index].copyWith(status: .completed);
+        }
+      }
+    }
 
     emit(
       PipelineState(
@@ -220,6 +250,14 @@ class PipelineBloc(
       stream: .system,
       kind: .info,
     );
+    if (carry != null) {
+      await _consolePort.logLine(
+        text: 'Resuming: ${carry.done.length} finished steps are kept.',
+        sessionId: _sessionId!,
+        stream: .system,
+        kind: .info,
+      );
+    }
 
     for (var index = 0; index < commandSteps.length; index++) {
       if (_cancelRequested || isClosed) {
@@ -229,8 +267,9 @@ class PipelineBloc(
         break;
       }
 
-      // Skipped by a cascade or removed from the panel while running.
-      if (_stepViews[index].status == .skipped) continue;
+      // Skipped by a cascade, removed from the panel while running, or
+      // finished by the run this one resumes.
+      if (_stepViews[index].status case .skipped || .completed) continue;
 
       final step = commandSteps[index];
       _emitStepRunning(emit, index: index);
@@ -242,7 +281,7 @@ class PipelineBloc(
       if (_cancelRequested || result.wasCancelled) {
         _stepViews[index] = _finalizeStepTiming(_stepViews[index])
             .copyWith(status: .cancelled);
-        await _logStepTiming(
+        _stepEndMarks[index] = await _logStepTiming(
           view: _stepViews[index],
           stepName: step.name,
           outcome: .cancelled,
@@ -262,7 +301,7 @@ class PipelineBloc(
         _stepViews[index] = _finalizeStepTiming(
           _stepViews[index],
         ).copyWith(status: PipelineStepStatus.failed, errorMessage: errorText);
-        await _logStepTiming(
+        _stepEndMarks[index] = await _logStepTiming(
           errorMessage: errorText,
           view: _stepViews[index],
           stepName: step.name,
@@ -286,7 +325,7 @@ class PipelineBloc(
       _stepViews[index] = _finalizeStepTiming(_stepViews[index])
           .copyWith(status: .completed);
 
-      await _logStepTiming(
+      _stepEndMarks[index] = await _logStepTiming(
         view: _stepViews[index],
         stepName: step.name,
         outcome: .completed,
@@ -326,6 +365,14 @@ class PipelineBloc(
 
     if (isClosed) return;
 
+    _resume = _ResumePoint.after(
+      project: configState.activeProject,
+      artifacts: artifacts,
+      steps: commandSteps,
+      views: _stepViews,
+      status: runStatus,
+    );
+
     summaryMessage = _summaryWithTotal(
       hadStepFailures: hadStepFailures,
       totalFormatted: totalFormatted,
@@ -339,12 +386,64 @@ class PipelineBloc(
             ? CustomState(message: failureMessage, title: 'Pipeline')
             : null,
         steps: List<PipelineStepView>.of(_stepViews),
+        canResume: _resume != null,
         summaryMessage: summaryMessage,
         clearActiveStepIndex: true,
         finishedAt: finishedAt,
         runStatus: runStatus,
       ),
     );
+
+    await _recordRun(
+      (steps) => RunRecord(
+        links: [
+          for (final MapEntry(key: label, value: url)
+              in artifacts.links.entries)
+            (label: label, url: url),
+        ],
+        artifactsDir: pipelineOutputDirectory(
+          flushipRoot: flushipWorkspace,
+          projectName: projectName,
+          buildNumber: buildNumber,
+          version: version,
+        ),
+        project: configState.activeProject ?? projectName,
+        releaseNotes: configState.distribution.releaseNotes,
+        id: '${startedAt.millisecondsSinceEpoch}',
+        artifacts: List.of(artifacts.paths),
+        branch: configState.gitBranch,
+        summary: summaryMessage,
+        buildNumber: buildNumber,
+        finishedAt: finishedAt,
+        appName: projectName,
+        startedAt: startedAt,
+        status: runStatus,
+        version: version,
+        steps: steps,
+      ),
+    );
+  }
+
+  /// Saves the run to history with each step's share of the log.
+  Future<void> _recordRun(
+    RunRecord Function(List<RunStepRecord> steps) record,
+  ) async {
+    final history = _history;
+    final sessionId = _sessionId;
+    if (history == null || sessionId == null) return;
+
+    final log = _consolePort.sessionLines(sessionId);
+    final ranges = RunLogIndex.ranges(log, _stepEndMarks);
+    final steps = [
+      for (final (index, view) in _stepViews.indexed)
+        RunStepRecord.fromView(view, log: ranges[index]),
+    ];
+
+    try {
+      await history.save(record(steps), log);
+    } catch (_) {
+      // History is a convenience: a failed save must not fail the release.
+    }
   }
 
   Future<String?> _savePipelineLog({
@@ -407,7 +506,8 @@ class PipelineBloc(
     );
   }
 
-  Future<void> _logStepTiming({
+  /// Logs how long a step took and returns the line it logged.
+  Future<String?> _logStepTiming({
     required PipelineStepView view,
     required String stepName,
     required PipelineStepStatus outcome,
@@ -415,7 +515,7 @@ class PipelineBloc(
   }) async {
     final sessionId = _sessionId;
     final elapsed = view.elapsed;
-    if (sessionId == null || elapsed == null) return;
+    if (sessionId == null || elapsed == null) return null;
 
     final formatted = PipelineUtils.formatPipelineDuration(elapsed);
     final (text, kind) = switch (outcome) {
@@ -439,6 +539,7 @@ class PipelineBloc(
       kind: kind,
       text: text,
     );
+    return text;
   }
 
   Future<PipelineStepResult> _runShellStep(CommandStep step) async {
@@ -669,5 +770,42 @@ class PipelineBloc(
         steps[i] = steps[i].copyWith(status: .skipped);
       }
     }
+  }
+}
+
+/// The steps a failed or cancelled run finished, with what they produced.
+final class const _ResumePoint({
+  required final Map<String, String> links,
+  required final List<String> artifacts,
+  required final DateTime builtAfter,
+  required final Set<String> done,
+  required final String project,
+}) {
+  static String keyOf(CommandStep step) => step.id?.name ?? step.name;
+
+  /// Null when the run succeeded or finished nothing worth keeping. Steps
+  /// that always run, such as the report, run again on resume.
+  static _ResumePoint? after({
+    required List<PipelineStepView> views,
+    required PipelineRunArtifacts artifacts,
+    required PipelineRunStatus status,
+    required List<CommandStep> steps,
+    required String? project,
+  }) {
+    if (project == null) return null;
+    if (status case .completed || .idle || .running) return null;
+    final done = {
+      for (final (index, step) in steps.indexed)
+        if (views[index].status == .completed && !step.alwaysRun) keyOf(step),
+    };
+    if (done.isEmpty || done.length == steps.length) return null;
+
+    return _ResumePoint(
+      artifacts: List.of(artifacts.paths),
+      builtAfter: artifacts.startedAt,
+      links: Map.of(artifacts.links),
+      project: project,
+      done: done,
+    );
   }
 }

@@ -37,7 +37,7 @@ You know that release day feeling? Clean the project. Bump the version. Commit. 
 
 Yeah. We felt that too.
 
-**Fluship** is a cross-platform Flutter app that turns your entire release workflow into one configurable pipeline. Define your steps once in **Config**, smash **Run Pipeline**, and watch everything execute in order: git hygiene, builds, store uploads, and a proper HTML email report at the end.
+**Fluship** is a cross-platform Flutter app that turns your entire release workflow into one configurable pipeline. Plan the release on the **Release** tab, press **Start release**, and watch everything execute in order: git hygiene, builds, store uploads, and a proper HTML email report at the end.
 
 Built for **solo devs** and **small teams** who ship regularly and want consistency without maintaining a folder of cursed shell scripts that only one person understands.
 
@@ -110,14 +110,13 @@ Fluship isn't just a pipeline runner. It's a whole dev workspace.
 
 | Tab | Purpose |
 | --- | --- |
-| **Config** | Toggle pipeline stages, set build params, pick distribution targets |
-| **Console** | Live shell output with session tabs (opens automatically on run) |
-| **Settings** | Project path, store credentials, OAuth keys, themes |
-| **Files** | Browse and inspect files in your Flutter project |
+| **Release** | Plan a release, run pre-flight checks, follow each step live, resume a failed run |
+| **History** | Past releases with logs and files. Reshare without rebuilding, promote on Google Play |
+| **Terminal** | Live shell output with session tabs |
 | **Processes** | Monitor and terminate running system processes |
+| **Settings** | Project, integrations, testers and groups, Android signing, themes |
 
-**Narrow window:** Config, Console, and Settings.  
-**Wide window:** All five tabs in the side panel. Bigger screen, bigger pipeline energy.
+**Wide window:** a full sidebar. **Medium:** an icon rail. **Narrow:** a top bar.
 
 Fluship itself does not run as an Android or iOS app. Android and iOS below are the target project.
 
@@ -125,7 +124,7 @@ Fluship itself does not run as an Android or iOS app. Android and iOS below are 
 
 ## Distribution channels
 
-Configure credentials once in **Settings**, then flip on targets in **Config**:
+Connect them once in **Settings › Integrations**, then flip them on in **Release**:
 
 | Channel | What you get |
 | --- | --- |
@@ -182,10 +181,11 @@ flutter run
 
 Then inside the app:
 
-1. **Settings** → set your Flutter project path
-2. **Settings** → add credentials for the stores and channels you use
-3. **Config** → enable pipeline stages and set version / git branch
-4. **Run Pipeline** → Fluship opens the Console and executes each step
+1. **Settings › Project** → add your Flutter project
+2. **Settings › Integrations** → connect the stores and channels you use; **Signing** sets up the Android upload key
+3. **Release** → set the version, pick what to build and where to ship it
+4. **Start release** → follow each step and the live log on the same page
+5. **History** → find any past release, read each step's log, reshare its files without rebuilding, or promote it on Google Play
 
 That's the whole onboarding. Low effort, high reward.
 
@@ -235,7 +235,7 @@ The app is built with the good stuff:
 lib/
 ├── core/           # Theme system, responsive layout, JSON parsing
 ├── di/             # Dependency injection setup
-├── features/       # Config, Console, Settings, File Manager, Pipeline, Processes
+├── features/       # Release, History, Pipeline, Console, Settings, File Manager, Processes
 ├── services/       # Pipeline execution, shell console, distribution handlers
 └── shared/         # Reusable widgets, models, extensions
 ```

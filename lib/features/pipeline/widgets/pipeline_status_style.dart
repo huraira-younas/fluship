@@ -31,6 +31,9 @@ extension PipelineRunStatusStyle on PipelineRunStatus {
 }
 
 extension PipelineStepStatusStyle on PipelineStepStatus {
+  /// Still waiting or running.
+  bool get isOpen => this == .pending || this == .running;
+
   Color color(ThemePalette palette) => switch (this) {
     .completed => palette.success,
     .pending => palette.textDim,
@@ -57,11 +60,11 @@ extension PipelineStateProgress on PipelineState {
     return steps[index];
   }
 
-  String get runButtonLabel {
-    if (!isRunning) return 'Run Pipeline';
-    final step = activeStep;
-    if (step == null) return 'Running pipeline';
-    return step.upload?.headerLabel ?? 'Running: ${step.name}';
+  /// Share of steps that have finished, from 0 to 1.
+  double get progress {
+    if (steps.isEmpty) return 0;
+    final finished = steps.where((step) => !step.status.isOpen).length;
+    return finished / steps.length;
   }
 
   String get stepProgressLabel {

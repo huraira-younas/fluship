@@ -26,6 +26,22 @@ abstract final class GitStepBuilder {
     id: id,
   );
 
+  /// Tags the release commit, and pushes the tag when [push] is set.
+  static CommandStep tag({
+    required bool push,
+    required String tag,
+    PipelineStepId? id,
+  }) => CommandStep(
+    description: push
+        ? 'Tag the release as $tag and push the tag'
+        : 'Tag the release as $tag',
+    command:
+        '(git tag -a "$tag" -m "Release $tag"'
+        '${push ? ' && git push origin "$tag"' : ''}) || true',
+    name: 'Tag Release',
+    id: id,
+  );
+
   static CommandStep push({
     String name = 'Git Push',
     required String branch,

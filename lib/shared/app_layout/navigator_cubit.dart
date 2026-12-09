@@ -1,38 +1,34 @@
-import 'package:material_ui/material_ui.dart' show IconData, Icons;
+import 'package:material_ui/material_ui.dart'
+    show BuildContext, IconData, Icons;
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-enum LayoutTabs(final int value) {
-  config(0),
-  console(1),
-  settings(2),
-  files(3),
-  processes(4);
-
-  static const mobileNav = [config, console, settings];
-  static const desktopNav = LayoutTabs.values;
-
-  static LayoutTabs fromValue(int value) =>
-      values.firstWhere((e) => e.value == value);
-
-  String get label => switch (this) {
-    .processes => 'Processes',
-    .settings => 'Settings',
-    .console => 'Console',
-    .config => 'Config',
-    .files => 'Files',
-  };
-
-  IconData get icon => switch (this) {
-    .settings => Icons.settings_rounded,
-    .console => Icons.terminal_rounded,
-    .processes => Icons.memory_rounded,
-    .files => Icons.folder_outlined,
-    .config => Icons.tune_rounded,
-  };
+enum LayoutTabs(final String label, final IconData icon) {
+  release('Release', Icons.send_rounded),
+  history('History', Icons.history_rounded),
+  terminal('Terminal', Icons.terminal_rounded),
+  processes('Processes', Icons.memory_rounded),
+  settings('Settings', Icons.tune_rounded),
 }
 
+enum SettingsTab { project, integrations, testers, signing, appearance }
+
 class NavigatorCubit() extends Cubit<LayoutTabs> {
-  this : super(.config);
+  this : super(.release);
 
   void navigate(LayoutTabs value) => emit(value);
+}
+
+/// The tab Settings shows, so other pages can open it at the right place.
+class SettingsTabCubit() extends Cubit<SettingsTab> {
+  this : super(.project);
+
+  void select(SettingsTab tab) => emit(tab);
+}
+
+extension SettingsNavigation on BuildContext {
+  /// Shows Settings at [tab].
+  void openSettings([SettingsTab tab = .project]) {
+    read<SettingsTabCubit>().select(tab);
+    read<NavigatorCubit>().navigate(.settings);
+  }
 }

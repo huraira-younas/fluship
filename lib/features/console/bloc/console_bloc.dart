@@ -397,7 +397,7 @@ class ConsoleBloc({required final IConsoleSessionPool _pool})
     Emitter<ConsoleState> emit,
     ClearConsole event,
   ) async {
-    final id = state.activeSessionId;
+    final id = event.sessionId ?? state.activeSessionId;
     if (id == null) return;
     _updateSession(
       transform: (session) => session.copyWith(lines: const []),

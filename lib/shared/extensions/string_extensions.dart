@@ -8,6 +8,12 @@ extension StringX on String {
 
   String get normalize => split("\n").join(" ").trim();
 
+  /// Up to two capital letters from the first words, e.g. "Bazaar Shop" → "BS".
+  String get initials {
+    final words = trim().split(RegExp(r'[\s_\-]+')).where((w) => w.isNotEmpty);
+    return words.take(2).map((w) => w[0].toUpperCase()).join();
+  }
+
   String get formatTime {
     if (isEmpty) return this;
     try {

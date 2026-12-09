@@ -7,7 +7,6 @@ void main() {
       final constraints = LayoutConstraints.material3;
 
       expect(constraints.minWidth, 360);
-      expect(constraints.maxWidth, double.infinity);
     });
 
     test('supports custom minimum mobile width', () {

@@ -2,10 +2,11 @@
 
 ## Setup
 
-1. Settings sets the target Flutter project path and the Fluship workspace path.
-2. Settings stores optional credentials: Google Play service account, App Store Connect API key, Google Drive OAuth client, Gmail app password, report recipients, and a WhatsApp agent API key.
-3. Config enables stages and sets version, build number, and git branch.
-4. A distribution toggle stays off until the credentials for that channel exist.
+1. Settings › Project › New project picks the Flutter project and the Fluship workspace, or loads a saved config.
+2. Settings › Integrations connects the stores and notifiers: Google Play service account, App Store Connect API key, Google Drive OAuth client, Slack webhook, Gmail app password and report recipient, and a WhatsApp agent API key.
+3. Settings › Testers adds the people who get shared builds, in groups.
+4. Settings › Signing sets up the Android upload keystore.
+5. The Release tab sets the version, the builds, the channels and the git steps. A channel stays off until it is connected.
 
 ### WhatsApp agent
 
@@ -20,7 +21,7 @@ Profiles are saved in `SharedPrefs` through `ProjectProfilesStore`. `ConfigBloc`
 
 ## Run pipeline
 
-The runner panel dispatches `RunPipeline`.
+Start release on the Release tab is disabled while `ReleasePlan` has a blocking issue. Pressed, it runs the pre-flight checks. When all pass it dispatches `RunPipeline`. Otherwise `PreflightDialog` lists them: warnings can be accepted with Start anyway, failures must be fixed first.
 
 1. `PipelineBloc` ignores the event if a run is already active.
 2. It persists the active profile.
@@ -32,7 +33,7 @@ Disabled stages resolve to an empty list and do not run.
 
 ## Step order
 
-Owned by `ConfigPipelineResolver`. Add a stage there and in Config. Do not insert steps inside the bloc loop.
+Owned by `ConfigPipelineResolver`. Add a stage there and in the Release sections. Do not insert steps inside the bloc loop.
 
 1. App info: bump `pubspec.yaml` version and build number when both fields are set.
 2. Pre-git: optional commit, then optional pull.
@@ -57,6 +58,35 @@ An upload or email step cannot be interrupted. The panel shows "Cancelling…" u
 
 The next Run always starts from the first step in a new shell. It does not continue the cancelled run.
 
+## Resume a failed release
+
+After a failed or cancelled run, the live view shows Resume next to Run again.
+
+1. Fix the cause, in Settings or on the Release tab.
+2. Resume dispatches `RunPipeline(resume: true)`. The steps that finished stay done, including uploads that went through. The rest run, and the report is sent again.
+3. Run again starts from the first step.
+
+## Promote on Google Play
+
+History → pick a run that reached Google Play → Promote.
+
+1. The dialog shows which tracks already hold the build's version code.
+2. Pick Internal, Closed, Open or Production, and a rollout share for any track but Internal. Under 100% is a staged rollout.
+3. Release to … sends it in one Play Console edit. Run Promote again to raise the share.
+
+## Tag a release
+
+Release › Git and cleanup › Tag the release adds `git tag -a v<version>+<build>` after the push. When Push is on, the tag is pushed too.
+
 ## What this app does not do
 
 Fluship does not install or run itself on Android or iOS. Android and iOS in the pipeline are the target project. Do not delete those stages when changing Fluship's own platforms.
+
+## Reshare a past release
+
+History → pick a run → Reshare.
+
+1. The dialog lists Google Play, TestFlight, Google Drive, the email report and WhatsApp. A channel is disabled when it is not connected or when the file it uploads (AAB, IPA or APK) is no longer on disk.
+2. Play takes a track and release notes. Drive takes the testers to email and whether to post the link to Slack.
+3. `ReshareRun` sends to each picked channel in order through `ReshareService`. Nothing is built, and the saved config is not changed.
+4. Progress and the result of each channel show at the top of the run detail.

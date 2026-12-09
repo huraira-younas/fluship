@@ -13,7 +13,11 @@ import 'package:fluship/shared/models/android_config.dart';
 import 'package:fluship/shared/models/ios_config.dart';
 import 'package:fluship/shared/models/app_info.dart';
 import 'package:fluship/shared/models/common_cmd.dart';
+import 'package:fluship/services/history/run_history_store.dart';
+import 'package:fluship/shared/models/history/run_record.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'dart:async' show Completer;
 
 import 'dart:io' show Platform;
 
@@ -320,6 +324,46 @@ void main() {
 
       await bloc.close();
       expect(console.disposeCalls, 1);
+    });
+
+    test('resume keeps finished steps and runs the rest', () async {
+      final config = FakePipelineConfigSource(
+        _configWithBothAndroidBuilds().copyWith(activeProject: 'shop'),
+      );
+      final console = FakePipelineConsolePort(
+        failCommand: 'flutter build aab --release',
+      );
+      final bloc = PipelineBloc(
+        FakePipelineLogWriter(),
+        configSource: config,
+        consolePort: console,
+        executor: const _StubPipelineExecutor(),
+      );
+
+      bloc.add(const RunPipeline());
+      await _runToCompletion(bloc);
+      expect(bloc.state.canResume, isTrue);
+      final firstRun = console.commands.length;
+
+      bloc.add(const RunPipeline(resume: true));
+      await _runToCompletion(bloc);
+
+      expect(console.commands.sublist(firstRun), [
+        'flutter build aab --release',
+      ]);
+      expect(_statusByName(bloc), {
+        'Clean': PipelineStepStatus.completed,
+        'Build App Bundle': PipelineStepStatus.failed,
+        'Collect App Bundle': PipelineStepStatus.skipped,
+        'Build APK': PipelineStepStatus.completed,
+        'Collect APK': PipelineStepStatus.completed,
+      });
+
+      bloc.add(const RunPipeline());
+      await _runToCompletion(bloc);
+      expect(console.commands.sublist(firstRun + 1).first, 'flutter clean');
+
+      await bloc.close();
     });
 
     test('skips every remaining step when a critical step fails', () async {
@@ -797,6 +841,36 @@ void main() {
 
       await bloc.close();
     });
+
+    test('records the run with each step\'s part of the log', () async {
+      final history = _FakeRunHistoryStore();
+      final bloc = PipelineBloc(
+        FakePipelineLogWriter(),
+        configSource: FakePipelineConfigSource(_configWithSteps()),
+        consolePort: FakePipelineConsolePort(),
+        executor: const _StubPipelineExecutor(),
+        history: history,
+      );
+
+      bloc.add(const RunPipeline());
+      final (:record, :log) = await history.saved.future.timeout(
+        const Duration(seconds: 5),
+      );
+
+      expect(record.status, PipelineRunStatus.completed);
+      expect(record.steps.first.name, 'Clean');
+      expect(record.steps.every((step) => step.hasLog), isTrue);
+
+      final clean = record.steps.first;
+      final cleanLog = [
+        for (final line in log.sublist(clean.logStart!, clean.logEnd!))
+          line.text,
+      ];
+      expect(cleanLog, contains('> flutter clean'));
+      expect(cleanLog, isNot(contains('> flutter build aab --release')));
+
+      await bloc.close();
+    });
   });
 }
 
@@ -856,4 +930,27 @@ class const _ProgressDistributionHandler() implements DistributionHandler {
     await Future.pause(const Duration(milliseconds: 80));
     return DistributionResult.success('ok');
   }
+}
+
+class _FakeRunHistoryStore implements RunHistoryStore {
+  final saved = Completer<({RunRecord record, List<ConsoleLine> log})>();
+
+  @override
+  Stream<String> get changes => const Stream.empty();
+
+  @override
+  Future<void> save(RunRecord record, List<ConsoleLine> log) async =>
+      saved.complete((record: record, log: log));
+
+  @override
+  Future<List<RunRecord>> list(String project) async => const [];
+
+  @override
+  Future<List<ConsoleLine>> readLog(RunRecord record) async => const [];
+
+  @override
+  Future<String?> logPath(RunRecord record) async => null;
+
+  @override
+  Future<void> delete(RunRecord record) async {}
 }

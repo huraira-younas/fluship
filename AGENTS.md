@@ -20,7 +20,7 @@ New UI uses the fluship-design and fluship-widgets skills. Do not introduce a on
 
 ## Pipeline
 
-Step order is owned by `ConfigPipelineResolver`. Add a stage there and in Config, not inside the `PipelineBloc` loop.
+Step order is owned by `ConfigPipelineResolver`. Add a stage there and in the Release sections, not inside the `PipelineBloc` loop.
 
 Do not delete Android or iOS pipeline stages. Those build the target project, not the Fluship app.
 
@@ -30,7 +30,7 @@ Leave the snake_case config import in place. It reads saved user profiles.
 
 New and edited code uses the newest syntax the SDK constraint allows (Dart 3.14 language version). Do not write the older form of anything below.
 
-- Primary constructor in the class header, fields declared as `final` parameters: `class const CustomState({required final String message, required final String title}) extends Equatable`. Enums too: `enum LayoutTabs(final int value) {`.
+- Primary constructor in the class header, fields declared as `final` parameters: `class const CustomState({required final String message, required final String title}) extends Equatable`. Enums too: `enum LayoutTabs(final String label, final IconData icon) {`.
 - Private fields are private declaring parameters: `class ConsoleBloc({required final IConsoleSessionPool _pool}) extends BaseBloc<ConsoleEvent, ConsoleState>`.
 - Super call, asserts, and constructor body go in a `this` block: `this : super(ConfigState.empty()) { on<LoadConfig>(...); }`.
 - A field computed from a constructor parameter is initialized where it is declared: `final ProcessKiller _killer = killer ?? const ProcessKiller();`.

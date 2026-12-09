@@ -1,4 +1,3 @@
-import 'package:fluship/core/app_theme/fluship_theme_extension.dart';
 import 'package:fluship/features/config/bloc/config_bloc.dart';
 import 'package:fluship/services/file_picker_service.dart';
 
@@ -7,8 +6,8 @@ import 'dart:convert' show JsonEncoder, jsonDecode, utf8;
 import 'package:fluship/shared/widgets/app_button.dart';
 import 'package:fluship/shared/widgets/app_toast.dart';
 import 'package:fluship/shared/widgets/app_card.dart';
-import 'package:fluship/shared/widgets/app_text.dart';
 import 'package:fluship/di/locator.dart';
+import 'package:fluship/shared/widgets/app_confirm_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'dart:io' show File;
@@ -66,32 +65,13 @@ class const ConfigBackup({super.key}) extends StatelessWidget {
     }
   }
 
-  Future<bool> _confirmImport(BuildContext context) async {
-    final ft = context.flushipTheme;
-
-    final result = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: ft.colors.cardBg,
-        title: const AppText.title('Load this config?'),
-        content: const AppText.body(
-          'The form will show the imported settings. Nothing is stored until you click Save Profile.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const AppText.body('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const AppText.danger('Import'),
-          ),
-        ],
-      ),
-    );
-
-    return result ?? false;
-  }
+  Future<bool> _confirmImport(BuildContext context) => AppConfirmDialog.show(
+    message: 'The form will show the imported settings. Nothing is stored until you click Save Profile.',
+    title: 'Load this config?',
+    confirmLabel: 'Import',
+    destructive: false,
+    context,
+  );
 
   @override
   Widget build(BuildContext context) {

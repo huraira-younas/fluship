@@ -7,6 +7,7 @@ import 'package:fluship/shared/widgets/app_toast.dart';
 import 'package:fluship/shared/widgets/app_text.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:fluship/di/locator.dart';
+import 'package:fluship/shared/widgets/app_confirm_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../bloc/process_manager_bloc.dart';
@@ -249,27 +250,14 @@ class const _ProcessManagerView() extends StatelessWidget {
     BuildContext context,
     ProcessManagerBloc bloc,
   ) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Kill all orphan processes?'),
-        content: const Text(
-          'These processes are leftovers from earlier Fluship runs and are not linked to any active shell.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Kill all'),
-          ),
-        ],
-      ),
+    final confirmed = await AppConfirmDialog.show(
+      message: 'These processes are leftovers from earlier Fluship runs and are not linked to any active shell.',
+      title: 'Stop all leftover processes?',
+      confirmLabel: 'Stop all',
+      context,
     );
 
-    if (confirmed == true) {
+    if (confirmed) {
       bloc.add(const ProcessManagerKillAllOrphans());
     }
   }
@@ -279,25 +267,14 @@ class const _ProcessManagerView() extends StatelessWidget {
     BuildContext context,
     ProcessRow row,
   ) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Kill ${row.displayName}?'),
-        content: Text(row.kindDescription),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Kill'),
-          ),
-        ],
-      ),
+    final confirmed = await AppConfirmDialog.show(
+      title: 'Stop ${row.displayName}?',
+      message: row.kindDescription,
+      confirmLabel: 'Stop',
+      context,
     );
 
-    if (confirmed == true) {
+    if (confirmed) {
       bloc.add(ProcessManagerKillProcess(pid: row.pid));
     }
   }

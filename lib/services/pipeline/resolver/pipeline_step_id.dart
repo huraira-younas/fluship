@@ -22,6 +22,7 @@ enum PipelineStepId {
 
   postCommit,
   postPush,
+  postTag,
 
   distAppStore,
   distDrive,

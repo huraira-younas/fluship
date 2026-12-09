@@ -1,4 +1,7 @@
 import 'package:fluship/services/pipeline/pipeline.dart';
+import 'package:fluship/features/config/bloc/config_bloc.dart';
+import 'package:fluship/shared/models/app_info.dart';
+import 'package:fluship/shared/models/post_git.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -30,5 +33,38 @@ void main() {
       expect(step.name, 'Post-Push');
       expect(step.command, '(git push origin main) || true');
     });
+
+    test('tag pushes the tag only when asked', () {
+      expect(
+        GitStepBuilder.tag(tag: 'v1.4.2+17', push: false).command,
+        '(git tag -a "v1.4.2+17" -m "Release v1.4.2+17") || true',
+      );
+      expect(
+        GitStepBuilder.tag(tag: 'v1.4.2+17', push: true).command,
+        '(git tag -a "v1.4.2+17" -m "Release v1.4.2+17" '
+        '&& git push origin "v1.4.2+17") || true',
+      );
+    });
+  });
+
+  test('the resolver tags after the push', () {
+    final state = ConfigState.empty().copyWith(
+      appInfo: const AppInfoModel(
+        flushipWorkspacePath: '/fluship',
+        flutterProjectPath: '/project',
+        buildNumber: '17',
+        version: '1.4.2',
+      ),
+      postGit: const PostGitModel(postPush: true, tag: true),
+    );
+
+    final ids = [
+      for (final step in ConfigPipelineResolver.preview(state)) step.id,
+    ];
+    expect(
+      ids,
+      containsAllInOrder([PipelineStepId.postPush, PipelineStepId.postTag]),
+    );
+    expect(PostGitModel.fromJson(state.postGit.toJson()).tag, isTrue);
   });
 }

@@ -1,6 +1,6 @@
 import 'package:fluship/shared/extensions/widget_extensions.dart';
-import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:fluship/core/app_theme/app_theme.dart';
+import 'package:fluship/shared/widgets/app_switch.dart';
 import 'package:fluship/shared/widgets/app_text.dart';
 import 'package:equatable/equatable.dart';
 import 'package:material_ui/material_ui.dart';
@@ -31,7 +31,6 @@ class const AppCard({
   @override
   Widget build(BuildContext context) {
     final ft = context.flushipTheme;
-    final nn = state != null;
 
     final body = Column(spacing: spacing, children: children);
     return Container(
@@ -50,21 +49,15 @@ class const AppCard({
           Row(
             children: <Widget>[
               AppText.title(title).expanded(),
-              if (nn)
-                Switch(
-                  onChanged: (value) {
-                    if (state!.forceDisabled) return;
-                    HapticFeedback.lightImpact();
-                    state!.onEnable(value);
-                  },
-                  inactiveTrackColor: ft.colors.cardBorder,
-                  inactiveThumbColor: ft.colors.textDim,
-                  activeThumbColor: ft.colors.accent,
-                  value: state!.enable,
+              if (state case final state?)
+                AppSwitch(
+                  onChanged: state.forceDisabled ? null : state.onEnable,
+                  semanticLabel: title,
+                  value: state.enable,
                 ),
             ],
           ),
-          if (!nn) const SizedBox(height: 6),
+          if (state == null) const SizedBox(height: 6),
           AppText.label(description),
           const SizedBox(height: 16),
           if (expandedBody) body.expanded() else body,

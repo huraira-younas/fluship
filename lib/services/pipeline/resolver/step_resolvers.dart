@@ -1,6 +1,7 @@
-import 'dart:io' show Platform, Process;
+import 'dart:io' show Platform;
 
 import 'package:fluship/services/project_service.dart/flutter_project_service.dart';
+import 'package:fluship/services/file_revealer.dart';
 import 'package:fluship/services/distribution/contracts/distribution_handler.dart';
 import 'package:fluship/services/distribution/contracts/distribution_context.dart';
 import 'package:fluship/services/distribution/distribution_handler_log.dart';
@@ -210,6 +211,12 @@ List<CommandStep> resolvePostGit(ConfigState state) {
         name: 'Post-Push',
         id: .postPush,
       ),
+    if (state.postGit.tag)
+      GitStepBuilder.tag(
+        push: state.postGit.postPush,
+        tag: state.releaseTag,
+        id: .postTag,
+      ),
   ];
 }
 
@@ -327,17 +334,7 @@ List<CommandStep> resolvePostBuild(ConfigState state) {
             version: state.version,
           );
 
-          if (Platform.isMacOS) {
-            await Process.run('open', [outputDir]);
-            return;
-          }
-
-          if (Platform.isWindows) {
-            await Process.run('explorer', [outputDir]);
-            return;
-          }
-
-          await Process.run('xdg-open', [outputDir]);
+          await FileRevealer.reveal(outputDir);
         },
       ),
     if (postBuild.powerConfig != null)

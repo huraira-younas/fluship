@@ -30,19 +30,45 @@ A feature may depend on another feature only through a contract. Today those con
 
 ## Shell
 
-`LayoutScreen` watches `NavigatorCubit` (`LayoutTabs`) and swaps the body.
+`LayoutScreen` watches `NavigatorCubit` (`LayoutTabs`) and shows `AppSidebar` beside or above the page for the selected tab. Each page owns its scrolling, so the navigation stays pinned.
 
-| Tab | Screen | Width |
+| Tab | Screen | Notes |
 | --- | --- | --- |
-| Config | `ConfigScreen` | All widths. Scrolls. |
-| Console | `ConsoleScreen` | All widths. Fills the body. |
-| Settings | `SettingsScreen` | All widths. Scrolls. |
-| Files | `FileManagerScreen` | Wide layout only. Fills the body. |
-| Processes | `ProcessManagerScreen` | Wide layout only. Fills the body. |
+| Release | `ReleaseScreen` | `ReleaseSetupView` before a run, `ReleaseLiveView` while `PipelineState.isPanelVisible`. |
+| History | `HistoryScreen` | Saved runs, with files, links, step logs and reshare. The file manager opens from here as its own page. |
+| Terminal | `ConsoleScreen` | Fills the body. |
+| Processes | `ProcessManagerScreen` | Fills the body. |
+| Settings | `SettingsScreen` | Scrolls. Tabs from `SettingsTabCubit`: Project, Integrations, Testers, Signing, Appearance. |
 
-Narrow widths (`context.isTabletOrMobile`, compact or medium breakpoint) show Config, Console, and Settings. Wider layouts add Files and Processes in a side panel. The narrow shell is for small desktop windows and web. It is not an Android or iOS target.
+`ShellMode.forWidth` picks the navigation: a full sidebar from 1180 px, an icon rail from 900 px, and a top bar below that. The narrow shell is for small desktop windows and web. It is not an Android or iOS target.
+
+### Release
+
+`ReleasePlan.of(state)` works out what a release will do from `ConfigPipelineResolver.preview`, which resolves the steps with handlers that never run. The plan lists the builds (`ReleaseBuild`), the active channels (`ReleaseChannel`), and the issues to fix first. Blocking issues disable Start release. Sections edit the config through `context.updateConfig` (`ConfigContext`), which persists at once.
+
+The live view groups `PipelineStepView`s by `PipelinePhase` using each view's `PipelineStepId`, and shows the pipeline console session through the shared `ConsoleOutput`.
 
 Viewports under `LayoutConstraints.material3.minWidth` (360) show a short message instead of the shell.
+
+Start release first runs `PreflightService`, which checks what the config alone cannot show: the pubspec, the git branch and uncommitted files, Android signing (`AndroidSigningService`), credential files on disk, and a build number already shipped (from History). Warnings can be accepted in `PreflightDialog`. Failures cannot.
+
+A failed or cancelled run keeps a `_ResumePoint` in `PipelineBloc`: the steps it finished, its built files and links, and its start time. `RunPipeline(resume: true)` resolves the steps again and marks the finished ones done, so uploads that went through are not repeated. Steps that always run, such as the report, run again. Collect steps accept files built since the first run started.
+
+### Settings
+
+`context.openSettings(tab)` (`SettingsNavigation`) opens Settings at a tab. Every field saves through `UpdateConfig` at once. `AddProjectScreen` only picks the project folder or imports a config; it saves through `SaveConfig`.
+
+- Integrations lists each `ReleaseChannel` with its status and opens its form in a dialog.
+- Testers edits `ReportRecipientConfig.emails`. Each `DistributionEmail` has `groups`; `RecipientChips` can switch on one whole group (`TesterGroups.onlyGroup`).
+- Signing reads and writes `android/key.properties`, creates an upload keystore with `keytool`, shows fingerprints, copies the Gradle block, and adds the signing files to `android/.gitignore`. It never edits Gradle files.
+
+### History
+
+When a run ends, `PipelineBloc` saves a `RunRecord` through `RunHistoryStore`. `FileRunHistoryStore` writes `<id>.json` and `<id>.log` to `<workspace>/history/<project>/` and keeps the newest 50 runs. Built files stay in `outputs/`. Each `RunStepRecord` holds the range of the run log it wrote, found by `RunLogIndex` from the line logged when the step ended.
+
+`HistoryBloc` is an app-wide singleton, so a reshare keeps going when you leave the tab. `ReshareService` runs the same `DistributionHandler`s as the pipeline against the record's files that are still on disk, with the current distribution config plus the choices made in the reshare dialog. Slack has no handler of its own: the Drive upload posts to it.
+
+Promote (`PlayPromoteDialog`) shows a run that reached Google Play. `PlayTrackService` reads which tracks hold the build's version code, then puts it on another track, as a staged rollout under 100%. It uses the same `PlayEdit` helper as the upload, which commits the edit (or discards it for reads).
 
 ## State
 

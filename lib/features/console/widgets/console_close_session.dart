@@ -1,4 +1,5 @@
 import 'package:fluship/features/console/models/console_session.dart';
+import 'package:fluship/shared/widgets/app_confirm_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 
 Future<bool> confirmCloseSession(
@@ -7,26 +8,13 @@ Future<bool> confirmCloseSession(
 ) async {
   if (!session.isRunning) return true;
 
-  final result = await showDialog<bool>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text('Close ${session.title}?'),
-      content: const Text(
+  return AppConfirmDialog.show(
+    message:
         'A command is still running in this tab. '
         'Closing will stop the process and remove its output.',
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(ctx).pop(false),
-          child: const Text('Keep open'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.of(ctx).pop(true),
-          child: const Text('Close tab'),
-        ),
-      ],
-    ),
+    title: 'Close ${session.title}?',
+    confirmLabel: 'Close tab',
+    cancelLabel: 'Keep open',
+    context,
   );
-
-  return result ?? false;
 }

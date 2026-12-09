@@ -8,6 +8,7 @@ import '../contracts/distribution_logger.dart';
 import '../models/distribution_result.dart';
 import '../upload/counted_upload.dart';
 import 'play_store_auth.dart';
+import 'play_edit.dart';
 
 abstract interface class PlayStoreUploader {
   Future<String> upload({
@@ -42,116 +43,62 @@ class const GooglePlayPublisherUploader({
       throw StateError('AAB file not found at $aabPath.');
     }
 
-    final client = await _authFactory.createClient(saJsonPath: saJsonPath);
+    return PlayEdit.run(
+      log: (message) => _log(logger, message),
+      packageName: packageName,
+      saJsonPath: saJsonPath,
+      auth: _authFactory,
+      (api, editId) async {
+        final aabName = p.basename(aabPath);
+        await _log(logger, 'Play Store: uploading $aabName');
 
-    try {
-      final api = androidpublisher.AndroidPublisherApi(client);
-
-      await _log(logger, 'Play Store: creating edit for $packageName');
-      final edit = await api.edits.insert(
-        androidpublisher.AppEdit(),
-        packageName,
-      );
-
-      final editId = edit.id;
-      if (editId == null || editId.isEmpty) {
-        throw StateError('Play Store edit was created without an id.');
-      }
-
-      final aabName = p.basename(aabPath);
-      await _log(logger, 'Play Store: uploading $aabName');
-
-      final length = await aabFile.length();
-      final source = onProgress == null
-          ? aabFile.openRead()
-          : countedFileStream(
-              aabFile,
-              onProgress: onProgress,
-              fileName: aabName,
-              total: length,
-            );
-      final bundle = await api.edits.bundles.upload(
-        packageName,
-        editId,
-        uploadMedia: androidpublisher.Media(
-          contentType: 'application/octet-stream',
-          source,
-          length,
-        ),
-      );
-
-      final versionCode = bundle.versionCode;
-      if (versionCode == null) {
-        throw StateError('Uploaded bundle did not return a version code.');
-      }
-
-      await _log(
-        logger,
-        'Play Store: uploaded $aabName (versionCode: $versionCode)',
-      );
-
-      final trackName = switch (distribution) {
-        .production => 'production',
-        .internal => 'internal',
-      };
-
-      await _log(logger, 'Play Store: assigning to $trackName');
-
-      final notes = releaseNotes?.trim();
-      await api.edits.tracks.update(
-        androidpublisher.Track(
-          track: trackName,
-          releases: [
-            androidpublisher.TrackRelease(
-              versionCodes: [versionCode.toString()],
-              releaseNotes: notes != null && notes.isNotEmpty
-                  ? [
-                      androidpublisher.LocalizedText(
-                        language: 'en-US',
-                        text: notes,
-                      ),
-                    ]
-                  : null,
-              status: 'completed',
-            ),
-          ],
-        ),
-        packageName,
-        editId,
-        trackName,
-      );
-
-      await _log(logger, 'Play Store: committing edit');
-      try {
-        await api.edits.commit(packageName, editId);
-      } on androidpublisher.DetailedApiRequestError catch (ce) {
-        final needsFlag =
-            ce.status == 400 &&
-            (ce.message?.contains('changesNotSentForReview') ?? false);
-        if (!needsFlag) rethrow;
-
-        await _log(
-          logger,
-          'Play Store: retrying commit with changesNotSentForReview',
-        );
-        await api.edits.commit(
-          changesNotSentForReview: true,
+        final length = await aabFile.length();
+        final source = onProgress == null
+            ? aabFile.openRead()
+            : countedFileStream(
+                aabFile,
+                onProgress: onProgress,
+                fileName: aabName,
+                total: length,
+              );
+        final bundle = await api.edits.bundles.upload(
           packageName,
           editId,
+          uploadMedia: androidpublisher.Media(
+            contentType: 'application/octet-stream',
+            source,
+            length,
+          ),
         );
-      }
 
-      return aabName;
-    } on androidpublisher.DetailedApiRequestError catch (error) {
-      final hint = error.status == 403
-          ? ' Ensure the service account has release permissions in Play Console.'
-          : '';
-      throw StateError(
-        'Play Store API error (${error.status}): ${error.message}$hint',
-      );
-    } finally {
-      client.close();
-    }
+        final versionCode = bundle.versionCode;
+        if (versionCode == null) {
+          throw StateError('Uploaded bundle did not return a version code.');
+        }
+        await _log(
+          logger,
+          'Play Store: uploaded $aabName (versionCode: $versionCode)',
+        );
+
+        final track = switch (distribution) {
+          .production => PlayTrack.production,
+          .internal => PlayTrack.internal,
+        };
+        await _log(logger, 'Play Store: assigning to ${track.id}');
+        await api.edits.tracks.update(
+          androidpublisher.Track(
+            releases: [
+              PlayEdit.release(versionCode: versionCode, notes: releaseNotes),
+            ],
+            track: track.id,
+          ),
+          packageName,
+          editId,
+          track.id,
+        );
+        return aabName;
+      },
+    );
   }
 
   Future<void> _log(DistributionLogger? logger, String message) async {

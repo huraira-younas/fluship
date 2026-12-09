@@ -1,5 +1,6 @@
 import 'package:fluship/services/distribution/contracts/distribution_handler.dart';
 import 'package:fluship/services/distribution/contracts/distribution_context.dart';
+import 'package:fluship/services/distribution/models/distribution_result.dart';
 import 'package:fluship/features/config/bloc/config_bloc.dart';
 
 import '../artifacts/pipeline_run_artifacts.dart';
@@ -7,7 +8,23 @@ import 'distribution_step_kind.dart';
 import 'step_resolvers.dart';
 import 'command_step.dart';
 
-class ConfigPipelineResolver {
+abstract final class ConfigPipelineResolver {
+  /// The steps [state] would run, for showing the plan before a release.
+  /// Nothing in the returned steps may be executed.
+  static List<CommandStep> preview(ConfigState state) => resolve(
+    handlers: {
+      for (final kind in DistributionStepKind.values)
+        kind: const _PreviewHandler(),
+    },
+    artifacts: PipelineRunArtifacts(startedAt: DateTime.now()),
+    reportContextProvider: _noContext,
+    contextProvider: _noContext,
+    state,
+  );
+
+  static Future<DistributionContext> _noContext() =>
+      throw StateError('Preview steps do not run.');
+
   static List<CommandStep> resolve(
     ConfigState state, {
     required Future<DistributionContext> Function() reportContextProvider,
@@ -41,4 +58,13 @@ class ConfigPipelineResolver {
       state,
     ),
   ];
+}
+
+final class const _PreviewHandler() implements DistributionHandler {
+  @override
+  String get name => 'preview';
+
+  @override
+  Future<DistributionResult> run(DistributionContext context) =>
+      throw StateError('Preview steps do not run.');
 }

@@ -4,6 +4,11 @@ enum PlayStoreDistribution {
   production,
   internal;
 
+  String get label => switch (this) {
+    .production => 'Production',
+    .internal => 'Internal testing',
+  };
+
   static PlayStoreDistribution? fromString(String? value) => switch (value) {
     'production' => .production,
     'internal' => .internal,

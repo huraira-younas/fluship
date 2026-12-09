@@ -6,12 +6,17 @@ sealed class const PipelineEvent({
   super.onSuccess,
 }) extends BaseBlocEvent;
 
-class const RunPipeline({super.onError, super.onSuccess})
-    extends PipelineEvent {
+/// Starts a release. With [resume], steps the last failed or cancelled run
+/// finished are kept instead of run again.
+class const RunPipeline({
+  final bool resume = false,
+  super.onError,
+  super.onSuccess,
+}) extends PipelineEvent {
   this : super(name: 'Run_Pipeline');
 
   @override
-  Map<String, dynamic> toJson() => {};
+  Map<String, dynamic> toJson() => {'resume': resume};
 }
 
 class const CancelPipeline({super.onError, super.onSuccess})

@@ -1,3 +1,4 @@
+import 'package:fluship/features/history/bloc/history_bloc.dart';
 import 'package:fluship/features/pipeline/bloc/pipeline_bloc.dart';
 import 'package:fluship/features/console/bloc/console_bloc.dart';
 import 'package:fluship/shared/app_layout/navigator_cubit.dart';
@@ -12,6 +13,7 @@ class AppBlocProviders {
     return [
       BlocProvider<ThemeCubit>(create: (_) => ThemeCubit(), lazy: false),
       BlocProvider<NavigatorCubit>(create: (_) => NavigatorCubit()),
+      BlocProvider<SettingsTabCubit>(create: (_) => SettingsTabCubit()),
       BlocProvider<ConfigBloc>(
         create: (_) => getIt<ConfigBloc>()..add(const LoadConfig()),
         lazy: false,
@@ -20,6 +22,7 @@ class AppBlocProviders {
         create: (_) => getIt<ConsoleBloc>(),
         lazy: false,
       ),
+      BlocProvider<HistoryBloc>(create: (_) => getIt<HistoryBloc>()),
       BlocProvider<PipelineBloc>(
         create: (_) => getIt<PipelineBloc>(),
         lazy: false,
