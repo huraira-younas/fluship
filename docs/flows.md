@@ -39,14 +39,16 @@ Owned by `ConfigPipelineResolver`. Add a stage there and in the Release sections
 2. Pre-git: optional commit, then optional pull.
 3. Common commands: optional `flutter clean`, then either `flutter pub get` or `flutter pub upgrade`.
 4. Android build and artifact copy (AAB, APK, or split APK) when the Android stage is enabled.
-5. iOS build and artifact copy when the iOS stage is enabled. The target build runs on macOS.
+5. iOS build and artifact copy when the iOS stage is enabled, after an optional download of the Swift packages. The target build runs on macOS.
 6. Post-git: optional commit, then optional push.
-7. Distribution: Play Store, App Store, Google Drive, for the channels that are enabled and have credentials.
+7. Distribution: Play Store, App Store, Google Drive, for the channels that are enabled, have credentials, and upload a file this run builds.
 8. Post-build commands.
 9. Build report email.
 10. WhatsApp summary: a text summary of every step, the Drive link when Drive uploaded in this run, and the pipeline log as `logs.txt`.
 
-Play Store depends on a collected AAB. App Store depends on a collected IPA. Drive depends on a collected APK. The report and the WhatsApp summary have no artifact dependency and are still sent after a failed run.
+The Swift packages step runs `flutter build ios --config-only`, so Flutter picks the package manager. A project that still has a Podfile gets its `pod install` in the same step.
+
+Play Store depends on a collected AAB. App Store depends on a collected IPA. Drive depends on a collected APK. With that build switched off, the upload is not in the run at all. The channel keeps its setting and comes back with the build. The report and the WhatsApp summary have no artifact dependency and are still sent after a failed run.
 
 Critical steps stop the run. `FilePipelineLogWriter` writes the log into the Fluship workspace.
 

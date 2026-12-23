@@ -159,11 +159,11 @@ ConfigState _configWithBothAndroidBuilds() {
   );
 }
 
-ConfigState _configWithPodInstall() {
+ConfigState _configWithSwiftPackages() {
   return _configWithSteps().copyWith(
     commonCmd: const CommonCmdModel(enabled: false),
     android: const AndroidConfigModel(enabled: false),
-    ios: IosConfigModel(enabled: true, podClean: true),
+    ios: IosConfigModel(enabled: true, swiftPackages: true),
   );
 }
 
@@ -466,11 +466,7 @@ void main() {
 
     test('hands a link an upload published to the WhatsApp step', () async {
       final config = FakePipelineConfigSource(
-        ConfigState.empty().copyWith(
-          appInfo: const AppInfoModel(
-            flushipWorkspacePath: '/fluship',
-            flutterProjectPath: '/project',
-          ),
+        _configWithSteps().copyWith(
           distribution: const DistributionConfigModel(
             enabled: true,
             playstore: GooglePlayConsoleConfig(
@@ -491,6 +487,7 @@ void main() {
         FakePipelineLogWriter(),
         configSource: config,
         consolePort: FakePipelineConsolePort(),
+        executor: const _NothingToCollectExecutor(),
         distributions: {
           DistributionStepKind.playStore: const _LinkDistributionHandler(),
           DistributionStepKind.whatsapp: whatsapp,
@@ -501,6 +498,9 @@ void main() {
       await _runToCompletion(bloc);
 
       expect(bloc.state.steps.map((s) => s.name), [
+        'Clean',
+        'Build App Bundle',
+        'Collect App Bundle',
         'Upload to Play Store',
         'Send to WhatsApp',
       ]);
@@ -564,9 +564,9 @@ void main() {
     });
 
     test('retries a failed step with its recovery command', () async {
-      final config = FakePipelineConfigSource(_configWithPodInstall());
+      final config = FakePipelineConfigSource(_configWithSwiftPackages());
       final console = FakePipelineConsolePort(
-        failCommand: '(cd ios && pod install --repo-update)',
+        failCommand: 'flutter build ios --config-only --no-codesign',
       );
       final bloc = PipelineBloc(
         FakePipelineLogWriter(),
@@ -579,8 +579,9 @@ void main() {
       await _runToCompletion(bloc);
 
       expect(console.commands, [
-        '(cd ios && pod install --repo-update)',
-        '(cd ios && pod deintegrate && pod repo update && sleep 3 && pod install)',
+        'flutter build ios --config-only --no-codesign',
+        'rm -rf build/ios/SourcePackages && '
+            'flutter build ios --config-only --no-codesign',
       ]);
       expect(
         console.logLines.any((line) => line.contains('retrying with')),
@@ -593,7 +594,7 @@ void main() {
     }, skip: Platform.isMacOS ? null : 'iOS steps only resolve on macOS');
 
     test('fails the step when the recovery command also fails', () async {
-      final config = FakePipelineConfigSource(_configWithPodInstall());
+      final config = FakePipelineConfigSource(_configWithSwiftPackages());
       final console = FakePipelineConsolePort(failAll: true);
       final bloc = PipelineBloc(
         FakePipelineLogWriter(),
@@ -797,13 +798,7 @@ void main() {
 
     test('surfaces upload progress on the running step', () async {
       final config = FakePipelineConfigSource(
-        ConfigState.empty().copyWith(
-          appInfo: const AppInfoModel(
-            flushipWorkspacePath: '/fluship',
-            flutterProjectPath: '/project',
-          ),
-          commonCmd: const CommonCmdModel(enabled: false),
-          android: const AndroidConfigModel(enabled: false),
+        _configWithSteps().copyWith(
           distribution: const DistributionConfigModel(
             enabled: true,
             playstore: GooglePlayConsoleConfig(
@@ -819,6 +814,7 @@ void main() {
         FakePipelineLogWriter(),
         configSource: config,
         consolePort: console,
+        executor: const _NothingToCollectExecutor(),
         distributions: {
           DistributionStepKind.playStore: const _ProgressDistributionHandler(),
         },
@@ -838,7 +834,7 @@ void main() {
       expect(seen?.channel, UploadChannel.play);
       expect(seen?.percent, 50);
       expect(console.logLines.any((line) => line.contains('50%')), isTrue);
-      expect(bloc.state.steps.single.status, PipelineStepStatus.completed);
+      expect(bloc.state.steps.last.status, PipelineStepStatus.completed);
 
       await bloc.close();
     });
@@ -873,6 +869,15 @@ void main() {
       await bloc.close();
     });
   });
+}
+
+/// Runs every internal step but the collect one, which has no file to find.
+class const _NothingToCollectExecutor() extends PipelineExecutor {
+  @override
+  Future<PipelineStepResult> executeInternal(CommandStep step) async =>
+      step.id == .collectAab
+      ? const PipelineStepResult(success: true)
+      : await super.executeInternal(step);
 }
 
 class const _StubPipelineExecutor() extends PipelineExecutor {

@@ -82,10 +82,10 @@ class const ReleaseBuildSection({required final ConfigState state, super.key})
                       ),
                       AppToggleChip(
                         onChanged: (on) => context.updateConfig(
-                          context.config.ios.copyWith(podClean: on),
+                          context.config.ios.copyWith(swiftPackages: on),
                         ),
-                        selected: ios.podClean,
-                        label: 'Pod install',
+                        selected: ios.swiftPackages,
+                        label: 'Swift packages',
                       ),
                     ],
                   ),

@@ -2,14 +2,18 @@ import 'package:fluship/services/distribution/contracts/distribution_context.dar
 import 'package:fluship/services/distribution/contracts/distribution_handler.dart';
 import 'package:fluship/services/distribution/models/distribution_result.dart';
 import 'package:fluship/shared/models/distribution/distribution_config.dart';
+import 'package:fluship/shared/models/release/release_target.dart';
+import 'package:fluship/features/release/models/release_plan.dart';
 import 'package:fluship/shared/models/post_build_config.dart';
 import 'package:fluship/features/config/bloc/config_bloc.dart';
 import 'package:fluship/shared/models/android_config.dart';
 import 'package:fluship/services/pipeline/pipeline.dart';
 import 'package:fluship/shared/models/common_cmd.dart';
+import 'package:fluship/shared/models/ios_config.dart';
 import 'package:fluship/shared/models/post_git.dart';
 import 'package:fluship/shared/models/app_info.dart';
 import 'package:fluship/shared/models/pre_git.dart';
+import 'package:fluship/core/host_platform.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 ConfigState _state({
@@ -17,6 +21,7 @@ ConfigState _state({
   PreGitModel? preGit,
   CommonCmdModel? commonCmd,
   AndroidConfigModel? android,
+  IosConfigModel? ios,
   PostGitModel? postGit,
   PostBuildConfigModel? postBuild,
   DistributionConfigModel? distribution,
@@ -30,8 +35,11 @@ ConfigState _state({
     android: android ?? base.android,
     postGit: postGit ?? base.postGit,
     preGit: preGit ?? base.preGit,
+    ios: ios ?? base.ios,
   );
 }
+
+const _needsMac = 'iOS steps only resolve on macOS';
 
 class const _FakeDistributionHandler(final DistributionStepKind stepKind)
     implements DistributionHandler {
@@ -125,6 +133,91 @@ void main() {
         'Build APK',
         'Collect APK',
       ]);
+    });
+
+    test('gets the Swift packages before it builds the IPA', () {
+      final steps = _resolve(
+        _state(ios: IosConfigModel(swiftPackages: true, buildIpa: true)),
+      );
+
+      expect(steps.map((step) => step.name), [
+        'Swift Packages',
+        'Build IPA',
+        'Collect IPA',
+      ]);
+      expect(steps[1].dependsOn, {PipelineStepId.swiftPackages});
+    }, skip: HostPlatform.isMacOS ? null : _needsMac);
+
+    group('with every store connected and on, uploads for', () {
+      const stores = DistributionConfigModel(
+        playstore: GooglePlayConsoleConfig(
+          packageName: 'com.example.app',
+          distribution: .internal,
+          saJsonPath: '/sa.json',
+        ),
+        driveConfig: GoogleDriveConfig(
+          oauthJson: '/oauth.json',
+          tokenJson: '/token.json',
+          enabled: true,
+        ),
+        appstore: IosConfig(
+          apiKeyPath: '/key.p8',
+          issuerId: 'issuer',
+          apiKeyId: 'KEY123',
+          enabled: true,
+        ),
+      );
+      final noIos = IosConfigModel(enabled: false);
+      const noAndroid = AndroidConfigModel(
+        buildType: .apk,
+        buildAab: true,
+        enabled: false,
+      );
+
+      void check(
+        String name, {
+        required Set<ReleaseChannel> uploads,
+        required AndroidConfigModel android,
+        required IosConfigModel ios,
+        String? skip,
+      }) => test(name, () {
+        final plan = ReleasePlan.of(
+          _state(distribution: stores, android: android, ios: ios),
+        );
+
+        // What the Release tab shows and what the run does have to agree.
+        expect(plan.channels.toSet(), uploads);
+        expect({
+          for (final channel in ReleaseChannel.stores)
+            if (plan.runs(channel.step!)) channel,
+        }, uploads);
+      }, skip: skip);
+
+      check(
+        'an App Bundle go to Google Play only',
+        android: const AndroidConfigModel(buildAab: true),
+        uploads: {.play},
+        ios: noIos,
+      );
+      check(
+        'an APK go to Google Drive only',
+        android: const AndroidConfigModel(buildType: .apk),
+        uploads: {.drive},
+        ios: noIos,
+      );
+      check(
+        'an IPA go to TestFlight only',
+        skip: HostPlatform.isMacOS ? null : _needsMac,
+        ios: IosConfigModel(buildIpa: true),
+        uploads: {.testFlight},
+        android: noAndroid,
+      );
+      check(
+        'no build are left out',
+        ios: IosConfigModel(swiftPackages: true),
+        android: noAndroid,
+        uploads: const {},
+      );
     });
 
     test('resolves post-git with version placeholder in commit message', () {

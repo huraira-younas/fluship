@@ -111,6 +111,8 @@ Presets that are actually registered, each with a light and dark `AppTheme`:
 
 These upload the target project's artifacts. They are not Fluship app targets.
 
+`iTMSTransporter` takes a key ID but no path to the key. It looks for `private_keys/AuthKey_<id>.p8` in the folder it is started in, then in fixed folders under the home directory. `ITmsTransporterUploader` starts it in a temporary folder that links to the key picked in Settings, and removes that folder when the upload ends.
+
 An upload step can call `DistributionContext.publishLink`. The link is kept in `PipelineRunArtifacts` and reaches later steps as `PipelineRunSnapshot.links`. Drive publishes its folder link this way, and the WhatsApp summary includes it.
 
 `WhatsAppAgentClient` talks to the WhatsApp Agent Platform (`https://api.whatsapp.com/agent/v1`). The platform limits what the handler can do:

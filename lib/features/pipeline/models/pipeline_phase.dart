@@ -14,7 +14,7 @@ enum PipelinePhase(final String label) {
 
   static PipelinePhase of(PipelineStepId? id) => switch (id) {
     .collectAab || .collectApk || .buildAab || .buildApk => android,
-    .podInstall || .collectIpa || .buildIpa => ios,
+    .swiftPackages || .collectIpa || .buildIpa => ios,
     .postCommit || .postPush || .postTag => git,
     .distAppStore || .distDrive || .distPlay => ship,
     .openOutputs || .power => finish,

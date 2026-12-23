@@ -6,10 +6,10 @@ import 'base_config.dart';
 final class IosConfigModel extends BaseConfig {
   // In-body form: `HostPlatform.isMacOS` keeps this constructor from being const,
   // and `prefer_const_constructors_in_immutables` misfires on a primary one.
-  new({this.podClean = false, this.buildIpa = false, bool enabled = true})
+  new({this.swiftPackages = false, this.buildIpa = false, bool enabled = true})
     : super(enabled: HostPlatform.isMacOS ? enabled : false);
 
-  final bool podClean;
+  final bool swiftPackages;
   final bool buildIpa;
 
   factory fromJson(Map<String, dynamic>? json) {
@@ -17,16 +17,24 @@ final class IosConfigModel extends BaseConfig {
 
     final data = json.at<IosConfigModel>();
     return IosConfigModel(
-      podClean: data.parse<bool>('podClean', defaultValue: false),
+      swiftPackages: data.parse<bool>(
+        // Profiles saved while this step ran `pod install` hold `podClean`.
+        defaultValue: data.parse<bool>('podClean', defaultValue: false),
+        'swiftPackages',
+      ),
       buildIpa: data.parse<bool>('buildIpa', defaultValue: false),
       enabled: data.parse<bool>('enabled', defaultValue: true),
     );
   }
 
   @override
-  IosConfigModel copyWith({bool? podClean, bool? buildIpa, bool? enabled}) {
+  IosConfigModel copyWith({
+    bool? swiftPackages,
+    bool? buildIpa,
+    bool? enabled,
+  }) {
     return IosConfigModel(
-      podClean: podClean ?? this.podClean,
+      swiftPackages: swiftPackages ?? this.swiftPackages,
       buildIpa: buildIpa ?? this.buildIpa,
       enabled: enabled ?? this.enabled,
     );
@@ -34,13 +42,13 @@ final class IosConfigModel extends BaseConfig {
 
   @override
   Map<String, dynamic> toJson() => {
-    'podClean': podClean,
+    'swiftPackages': swiftPackages,
     'buildIpa': buildIpa,
     'enabled': enabled,
   };
 
   @override
-  List<Object?> get props => [podClean, buildIpa, enabled];
+  List<Object?> get props => [swiftPackages, buildIpa, enabled];
 
   @override
   String toString() => toJson().toString();

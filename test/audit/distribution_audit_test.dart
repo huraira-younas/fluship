@@ -311,7 +311,7 @@ void main() {
         final upload =
             ITmsTransporterUploader(
               timeout: const Duration(seconds: 1),
-              startProcess: (_, _) async => _FakeProcess(
+              startProcess: (_, _, {workingDirectory}) async => _FakeProcess(
                 stdout: Stream.value(
                   utf8.encode('Connecting to App Store...\n'),
                 ),
@@ -375,7 +375,7 @@ void main() {
 
       final upload =
           ITmsTransporterUploader(
-            startProcess: (_, _) async => _FakeProcess(
+            startProcess: (_, _, {workingDirectory}) async => _FakeProcess(
               stdout: Stream.value(
                 utf8.encode(
                   'ERROR ITMS-90189: "Redundant Binary Upload. You\'ve already '

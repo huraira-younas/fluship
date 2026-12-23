@@ -3,7 +3,7 @@ import 'package:path/path.dart' as p;
 
 import 'dart:async' show TimeoutException;
 import 'dart:convert' show LineSplitter, Utf8Decoder;
-import 'dart:io' show File, Process;
+import 'dart:io' show Directory, File, FileSystemException, Link, Process;
 
 import '../contracts/distribution_logger.dart';
 import '../models/distribution_result.dart';
@@ -12,8 +12,9 @@ import 'transporter_progress.dart';
 typedef TransporterLine = void Function(String line, int? percent);
 typedef TransporterStarter = Future<Process> Function(
   String executable,
-  List<String> arguments,
-);
+  List<String> arguments, {
+  String? workingDirectory,
+});
 
 abstract interface class AppStoreUploader {
   Future<String> upload({
@@ -45,16 +46,41 @@ class const ITmsTransporterUploader({
     required String ipaPath,
     TransporterLine? onLine,
   }) async {
-    final args = await _validatedArgs(appstore: appstore, ipaPath: ipaPath);
-    return _streamToCompletion(
-      args: args,
-      logger: logger,
+    final (:args, :keyFile, :keyId) = await _validated(
+      appstore: appstore,
       ipaPath: ipaPath,
-      onLine: onLine,
     );
+    final keyFolder = await _linkKey(keyFile, id: keyId);
+    try {
+      return await _streamToCompletion(
+        workingDirectory: keyFolder.path,
+        ipaPath: ipaPath,
+        logger: logger,
+        onLine: onLine,
+        args: args,
+      );
+    } finally {
+      // The upload already ended, so a folder that stays behind must not turn
+      // a finished one into a failure.
+      try {
+        await keyFolder.delete(recursive: true);
+      } on FileSystemException catch (_) {}
+    }
   }
 
-  Future<List<String>> _validatedArgs({
+  /// iTMSTransporter takes no path to the key. It looks for
+  /// `private_keys/AuthKey_<id>.p8` in the folder it is started in, then in
+  /// fixed folders under the home directory. So it starts in a folder of its
+  /// own with a link to the key picked in Settings, whatever that file is
+  /// called. A link, so the key is never copied.
+  Future<Directory> _linkKey(File key, {required String id}) async {
+    final folder = await Directory.systemTemp.createTemp('fluship_appstore_');
+    await Link(p.join(folder.path, 'private_keys', 'AuthKey_$id.p8'))
+        .create(key.absolute.path, recursive: true);
+    return folder;
+  }
+
+  Future<({List<String> args, File keyFile, String keyId})> _validated({
     required IosConfig appstore,
     required String ipaPath,
   }) async {
@@ -76,31 +102,38 @@ class const ITmsTransporterUploader({
       throw StateError('IPA file not found at $ipaPath.');
     }
 
-    return [
-      'iTMSTransporter',
-      '-m',
-      'upload',
-      '-assetFile',
-      ipaPath,
-      '-apiKey',
-      apiKeyId,
-      '-apiIssuer',
-      issuerId,
-      '-apiKeyPath',
-      apiKeyPath,
-      '-v',
-      'eXtreme',
-    ];
+    return (
+      keyFile: keyFile,
+      keyId: apiKeyId,
+      args: [
+        'iTMSTransporter',
+        '-m',
+        'upload',
+        '-assetFile',
+        ipaFile.absolute.path,
+        '-apiKey',
+        apiKeyId,
+        '-apiIssuer',
+        issuerId,
+        '-v',
+        'eXtreme',
+      ],
+    );
   }
 
   Future<String> _streamToCompletion({
+    required String workingDirectory,
     required List<String> args,
     required String ipaPath,
     DistributionLogger? logger,
     TransporterLine? onLine,
   }) async {
     final starter = startProcess ?? Process.start;
-    final process = await starter('xcrun', args);
+    final process = await starter(
+      workingDirectory: workingDirectory,
+      'xcrun',
+      args,
+    );
     final stdoutTail = <String>[];
     final stderrTail = <String>[];
     final errors = <String>[];

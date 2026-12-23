@@ -94,7 +94,7 @@ App Info → Pre-Git → Common Commands → Android Build → iOS Build
 | **Pre-Git** | Stages and commits local changes; optional pull from remote |
 | **Common Commands** | `flutter clean`, `pub get`, or `pub upgrade` |
 | **Android Build** | AAB for Play Store, APK, or split APK |
-| **iOS Build** | Pod install and IPA export *(macOS only)* |
+| **iOS Build** | Swift packages and IPA export *(macOS only)* |
 | **Post-Git** | Commits pipeline changes; optional push to remote |
 | **Distribution** | Play Store, App Store, Google Drive |
 | **Post-Build** | Optional post-compilation actions |

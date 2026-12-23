@@ -140,7 +140,7 @@ version: 1.5.7+5795
     expect(bloc.state.android.buildType?.name, 'splits');
     expect(bloc.state.android.buildAab, isTrue);
     expect(bloc.state.android.enabled, isFalse);
-    expect(bloc.state.ios.podClean, isTrue);
+    expect(bloc.state.ios.swiftPackages, isTrue);
     expect(bloc.state.ios.buildIpa, isTrue);
     expect(bloc.state.ios.enabled, isFalse);
   });

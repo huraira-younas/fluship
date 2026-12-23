@@ -22,6 +22,11 @@ import 'command_step.dart';
 const _artifactCollector = FileArtifactCollector();
 const _projectService = FlutterProjectService();
 
+/// Downloads the packages into the folder `flutter build ipa` reads them from.
+/// Flutter picks the package manager: a project that still has a Podfile gets
+/// its `pod install` here too.
+const _swiftPackagesCommand = 'flutter build ios --config-only --no-codesign';
+
 List<CommandStep> resolveAppInfo(ConfigState state) {
   if (state.version.isEmpty || state.buildNumber.isEmpty) return const [];
 
@@ -164,18 +169,20 @@ List<CommandStep> resolveIos(
 
   final ios = state.ios;
   return [
-    if (ios.podClean)
+    if (ios.swiftPackages)
       const CommandStep(
-        description: 'Install and update iOS CocoaPods dependencies',
-        command: '(cd ios && pod install --repo-update)',
-        recoveryCommand: '(cd ios && pod deintegrate && pod repo update && sleep 3 && pod install)',
-        name: 'Pod Install',
-        id: .podInstall,
+        description: 'Download the Swift packages the iOS plugins need',
+        command: _swiftPackagesCommand,
+        // Starts over without the packages an earlier build downloaded.
+        recoveryCommand:
+            'rm -rf build/ios/SourcePackages && $_swiftPackagesCommand',
+        name: 'Swift Packages',
+        id: .swiftPackages,
       ),
     if (ios.buildIpa) ...[
       CommandStep(
         description: 'Compile a signed release IPA for iOS',
-        dependsOn: ios.podClean ? const {.podInstall} : const {},
+        dependsOn: ios.swiftPackages ? const {.swiftPackages} : const {},
         command: 'flutter build ipa',
         name: 'Build IPA',
         id: .buildIpa,
@@ -246,10 +253,13 @@ CommandStep _distributionStep(
 
 bool _distributionFlag(bool? value) => value ?? false;
 
+/// The uploads whose file this run builds. [built] holds the steps of the
+/// Android and iOS builds: with one switched off, its upload is left out too.
 List<CommandStep> resolveDistribution(
   ConfigState state, {
   required Map<DistributionStepKind, DistributionHandler> handlers,
   required Future<DistributionContext> Function() contextProvider,
+  required Set<PipelineStepId> built,
 }) {
   final dist = state.distribution;
   if (!dist.enabled) return const [];
@@ -264,7 +274,7 @@ List<CommandStep> resolveDistribution(
           _distributionFlag(dist.playstore?.distribution != null))
         .playStore,
     ])
-      if (handlers.containsKey(kind))
+      if (handlers.containsKey(kind) && built.containsAll(kind.dependsOn))
         _distributionStep(
           contextProvider: contextProvider,
           handlers: handlers,

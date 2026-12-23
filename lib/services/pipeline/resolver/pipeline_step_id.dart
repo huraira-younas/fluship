@@ -16,7 +16,7 @@ enum PipelineStepId {
   buildAab,
   buildApk,
 
-  podInstall,
+  swiftPackages,
   collectIpa,
   buildIpa,
 

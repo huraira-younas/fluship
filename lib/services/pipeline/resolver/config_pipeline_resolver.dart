@@ -31,33 +31,40 @@ abstract final class ConfigPipelineResolver {
     required Map<DistributionStepKind, DistributionHandler> handlers,
     required Future<DistributionContext> Function() contextProvider,
     required PipelineRunArtifacts artifacts,
-  }) => [
-    //! Pipeline Steps In Order Of Execution
-    ...resolveAppInfo(state),
-    ...resolvePreGit(state),
-    ...resolveCommonCmd(state),
-    ...resolveAndroid(state, artifacts: artifacts),
-    ...resolveIos(state, artifacts: artifacts),
-    ...resolvePostGit(state),
-    ...resolveDistribution(
-      contextProvider: contextProvider,
-      handlers: handlers,
-      state,
-    ),
-    ...resolvePostBuild(state, artifacts: artifacts),
-    ...resolveReport(
-      contextProvider: reportContextProvider,
-      handlers: handlers,
-      state,
-    ),
-    // Last, so the summary carries every other step's outcome and the links
-    // the uploads published.
-    ...resolveWhatsApp(
-      contextProvider: reportContextProvider,
-      handlers: handlers,
-      state,
-    ),
-  ];
+  }) {
+    final builds = [
+      ...resolveAndroid(state, artifacts: artifacts),
+      ...resolveIos(state, artifacts: artifacts),
+    ];
+
+    return [
+      //! Pipeline Steps In Order Of Execution
+      ...resolveAppInfo(state),
+      ...resolvePreGit(state),
+      ...resolveCommonCmd(state),
+      ...builds,
+      ...resolvePostGit(state),
+      ...resolveDistribution(
+        built: {for (final step in builds) ?step.id},
+        contextProvider: contextProvider,
+        handlers: handlers,
+        state,
+      ),
+      ...resolvePostBuild(state, artifacts: artifacts),
+      ...resolveReport(
+        contextProvider: reportContextProvider,
+        handlers: handlers,
+        state,
+      ),
+      // Last, so the summary carries every other step's outcome and the links
+      // the uploads published.
+      ...resolveWhatsApp(
+        contextProvider: reportContextProvider,
+        handlers: handlers,
+        state,
+      ),
+    ];
+  }
 }
 
 final class const _PreviewHandler() implements DistributionHandler {
